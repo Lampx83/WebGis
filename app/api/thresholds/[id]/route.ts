@@ -1,5 +1,7 @@
 import { getDb, isDbAvailable } from "@/lib/db"
 import { authorize } from "@/lib/authz"
+import { validateThreshold } from "@/lib/thresholds"
+import { resolveOrphanedThresholdAlerts } from "@/lib/alerting"
 import { THRESHOLD_FIELDS, diffRecords, recordAudit, summarize } from "@/lib/audit"
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -39,22 +41,33 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     }
 
     const sql = getDb()
-    const [before] = await sql`SELECT * FROM threshold_configurations WHERE id = ${Number.parseInt(id)}`
+    const [before] = await sql`SELECT * FROM threshold_configurations WHERE id = ${Number.parseInt(id) || 0}`
+    if (!before) return Response.json({ error: "Threshold not found" }, { status: 404 })
+
+    // Partial update: anything absent from the body keeps its current value.
+    const next = {
+      parameter_type: before.parameter_type,
+      warning_threshold: warning_threshold === undefined ? before.warning_threshold : Number(warning_threshold),
+      alert_threshold: alert_threshold === undefined ? before.alert_threshold : Number(alert_threshold),
+      comparison_operator: comparison_operator ?? before.comparison_operator,
+      enabled: typeof enabled === "boolean" ? enabled : before.enabled,
+      description: description === undefined ? before.description : description || null,
+    }
+    const problem = validateThreshold(next)
+    if (problem) return Response.json({ error: problem }, { status: 400 })
+
     const result = await sql`
       UPDATE threshold_configurations 
-      SET warning_threshold = ${warning_threshold},
-          alert_threshold = ${alert_threshold},
-          comparison_operator = ${comparison_operator},
-          enabled = ${enabled},
-          description = ${description || null},
+      SET warning_threshold = ${next.warning_threshold},
+          alert_threshold = ${next.alert_threshold},
+          comparison_operator = ${next.comparison_operator},
+          enabled = ${next.enabled},
+          description = ${next.description},
           updated_at = CURRENT_TIMESTAMP
-      WHERE id = ${Number.parseInt(id)}
+      WHERE id = ${before.id}
       RETURNING *
     `
-
-    if (!result.length) {
-      return Response.json({ error: "Threshold not found" }, { status: 404 })
-    }
+    if (!next.enabled) await resolveOrphanedThresholdAlerts(sql, before.device_id, before.parameter_type)
 
     const changes = diffRecords(before, result[0], THRESHOLD_FIELDS)
     if (changes) {
@@ -82,6 +95,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
       DELETE FROM threshold_configurations WHERE id = ${Number.parseInt(id)} RETURNING *
     `
     if (deleted[0]) {
+      await resolveOrphanedThresholdAlerts(sql, deleted[0].device_id, deleted[0].parameter_type)
       await recordAudit(auth.actor, {
         action: "threshold.delete",
         resource_type: "threshold",

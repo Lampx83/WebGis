@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url)
     const status = searchParams.get("status") || "active"
-    const limit = Number.parseInt(searchParams.get("limit") || "50")
+    const limit = Math.min(Math.max(Number.parseInt(searchParams.get("limit") || "50") || 50, 1), 500)
 
     if (!isDbAvailable()) {
       return Response.json(MOCK_ALERTS)
@@ -52,14 +52,21 @@ export async function POST(request: Request) {
       return Response.json({ error: "Missing required fields" }, { status: 400 })
     }
 
+    if (severity && !["low", "medium", "high"].includes(severity)) {
+      return Response.json({ error: "severity must be low, medium or high" }, { status: 400 })
+    }
+
     if (!isDbAvailable()) {
       return Response.json({ error: "Database not configured" }, { status: 503 })
     }
 
     const sql = getDb()
+    const [device] = await sql`SELECT id FROM devices WHERE id = ${Number(device_id) || 0}`
+    if (!device) return Response.json({ error: "Device not found" }, { status: 404 })
+
     const result = await sql`
       INSERT INTO alerts (device_id, alert_type, title, description, severity)
-      VALUES (${device_id}, ${alert_type}, ${title}, ${description || null}, ${severity || "medium"})
+      VALUES (${device.id}, ${String(alert_type).slice(0, 50)}, ${String(title).slice(0, 255)}, ${description || null}, ${severity || "medium"})
       RETURNING *
     `
 

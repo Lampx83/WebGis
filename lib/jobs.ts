@@ -143,7 +143,7 @@ export async function aggregateHourly(sql: Sql) {
 export async function maybeRunCleanup(sql: Sql) {
   return withLock(sql, LOCK.cleanup, async (tx) => {
     const [last] = await tx`SELECT max(archived_date) AS last FROM data_archival_log`
-    if (last.last && Date.now() - new Date(last.last + "Z").getTime() < 24 * 60 * 60 * 1000) return null
+    if (last.last && Date.now() - new Date(last.last).getTime() < 24 * 60 * 60 * 1000) return null
     return deleteExpiredData(tx)
   })
 }

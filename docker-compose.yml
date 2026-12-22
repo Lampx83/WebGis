@@ -18,6 +18,26 @@ services:
     networks:
       - webgis
 
+  # Daily pg_dump into the db_backups volume. See DEPLOY-PORTAINER.md to restore.
+  db-backup:
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/ops/db-backup.sh"]
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-webgis}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-webgis}
+      PGDATABASE: ${POSTGRES_DB:-webgis}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./ops:/ops:ro
+      - db_backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - webgis
+
   web:
     build:
       context: .
@@ -54,6 +74,7 @@ services:
 
 volumes:
   db_data:
+  db_backups:
 
 networks:
   webgis:

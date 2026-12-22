@@ -1,3 +1,4 @@
+import type postgres from "postgres"
 import { getDb, isDbAvailable } from "@/lib/db"
 import { authorize } from "@/lib/authz"
 
@@ -95,23 +96,60 @@ export async function POST(request: Request) {
       )
     }
 
+    const severity = payload.severity || "medium"
+    if (!["low", "medium", "high"].includes(severity)) {
+      return Response.json({ error: "severity must be low, medium or high" }, { status: 400 })
+    }
+    const confidence = Number(payload.confidence_score)
+    if (!Number.isFinite(confidence) || confidence < 0 || confidence > 100) {
+      return Response.json({ error: "confidence_score must be a number from 0 to 100" }, { status: 400 })
+    }
+    const objects = Array.isArray(payload.detected_objects)
+      ? JSON.stringify(payload.detected_objects)
+      : (payload.detected_objects ?? null)
+
     const sql = getDb()
-    const result = await sql`
-      INSERT INTO object_detection_events 
-      (device_id, detection_type, confidence_score, detected_objects, image_url, video_url, video_duration, location_description, severity)
-      VALUES (
-        ${payload.device_id},
-        ${payload.detection_type},
-        ${payload.confidence_score},
-        ${payload.detected_objects},
-        ${payload.image_url || null},
-        ${payload.video_url || null},
-        ${payload.video_duration ?? null},
-        ${payload.location_description || null},
-        ${payload.severity || "medium"}
-      )
-      RETURNING *
-    `
+    const [device] = await sql`SELECT id, name FROM devices WHERE id = ${Number(payload.device_id) || 0}`
+    if (!device) return Response.json({ error: "Device not found" }, { status: 404 })
+
+    const result = await sql.begin(async (tx: postgres.TransactionSql) => {
+      // A detection is also a heartbeat, otherwise a busy camera gets flagged as offline.
+      await tx`UPDATE devices SET last_signal_time = NOW(), status = 'online', updated_at = NOW() WHERE id = ${device.id}`
+
+      let alertId: number | null = null
+      if (severity === "high") {
+        const [active] = await tx`
+          SELECT id FROM alerts WHERE device_id = ${device.id} AND alert_type = 'security_detection' AND status = 'active' LIMIT 1
+        `
+        const [alert] = active
+          ? [active]
+          : await tx`
+              INSERT INTO alerts (device_id, alert_type, title, description, severity)
+              VALUES (${device.id}, 'security_detection', ${"Phát hiện an ninh: " + device.name},
+                      ${String(payload.detection_type).slice(0, 100)}, 'high')
+              RETURNING id
+            `
+        alertId = alert.id
+      }
+
+      return tx`
+        INSERT INTO object_detection_events 
+        (device_id, detection_type, confidence_score, detected_objects, image_url, video_url, video_duration, location_description, severity, alert_id)
+        VALUES (
+          ${device.id},
+          ${payload.detection_type},
+          ${confidence},
+          ${objects},
+          ${payload.image_url || null},
+          ${payload.video_url || null},
+          ${payload.video_duration ?? null},
+          ${payload.location_description || null},
+          ${severity},
+          ${alertId}
+        )
+        RETURNING *
+      `
+    })
 
     return Response.json(result[0], { status: 201 })
   } catch (error) {

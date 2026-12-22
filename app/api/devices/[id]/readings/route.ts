@@ -31,6 +31,9 @@ const MOCK_WATER_READINGS: WaterLevelReading[] = [
   },
 ]
 
+// INT column: a sensor sending 85.5 must not roll back the whole reading.
+const roundOrNull = (n: number | null) => (n === null ? null : Math.round(n))
+
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params
@@ -113,7 +116,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       UPDATE devices
       SET last_signal_time = NOW(),
           status = 'online',
-          battery_level = COALESCE(${battery}::int, battery_level),
+          battery_level = COALESCE(${battery === null ? null : Math.round(battery)}::int, battery_level),
           updated_at = NOW()
       WHERE id = ${id}
     `
@@ -144,7 +147,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       humidity: numOrNull(body.humidity),
       wind_speed: numOrNull(body.wind_speed),
       rainfall: numOrNull(body.rainfall),
-      air_quality_index: numOrNull(body.air_quality_index),
+      air_quality_index: roundOrNull(numOrNull(body.air_quality_index)),
       pm25: numOrNull(body.pm25),
       pm10: numOrNull(body.pm10),
     }

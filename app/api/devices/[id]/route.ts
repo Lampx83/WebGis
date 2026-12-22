@@ -1,5 +1,8 @@
+import type postgres from "postgres"
 import { getDb, isDbAvailable } from "@/lib/db"
 import { authorize } from "@/lib/authz"
+import { validateDevice } from "@/lib/device-input"
+import { deleteDeviceCascade } from "@/lib/device-delete"
 import { DEVICE_FIELDS, diffRecords, recordAudit, summarize } from "@/lib/audit"
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -34,6 +37,9 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     if (!name || !type || latitude === undefined || longitude === undefined) {
       return Response.json({ error: "Missing required fields" }, { status: 400 })
     }
+
+    const problem = validateDevice({ name, type, latitude, longitude })
+    if (problem) return Response.json({ error: problem }, { status: 400 })
 
     if (!isDbAvailable()) {
       return Response.json({ error: "Database not configured" }, { status: 503 })
@@ -74,22 +80,16 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
     }
 
     const sql = getDb()
-    const [before] = await sql`SELECT * FROM devices WHERE id = ${id}`
-    await sql`DELETE FROM alerts WHERE device_id = ${id}`
-    await sql`DELETE FROM environmental_readings WHERE device_id = ${id}`
-    await sql`DELETE FROM water_level_readings WHERE device_id = ${id}`
-    await sql`DELETE FROM camera_events WHERE device_id = ${id}`
+    const [before] = await sql`SELECT * FROM devices WHERE id = ${Number.parseInt(id) || 0}`
+    if (!before) return Response.json({ error: "Device not found" }, { status: 404 })
 
-    const result = await sql`DELETE FROM devices WHERE id = ${id} RETURNING id`
-
-    if (!result.length) {
-      return Response.json({ error: "Device not found" }, { status: 404 })
-    }
+    // All or nothing: a failure part-way must not leave the device without its history.
+    await sql.begin((tx: postgres.TransactionSql) => deleteDeviceCascade(tx, before.id))
 
     await recordAudit(auth.actor, {
       action: "device.delete",
       resource_type: "device",
-      resource_id: result[0].id,
+      resource_id: before.id,
       changes: { before: summarize(before, DEVICE_FIELDS) },
     })
     return Response.json({ message: "Device deleted successfully" })

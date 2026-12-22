@@ -19,7 +19,17 @@ export function getDb() {
       ssl: needsSsl ? "require" : false,
       max: Number(process.env.DATABASE_POOL_MAX ?? 10),
       idle_timeout: 30,
+      // Columns are `timestamp` (no zone) holding UTC. Pin the session so CURRENT_TIMESTAMP writes
+      // UTC whatever the server is configured with, and read them back as UTC (below) whatever
+      // timezone this process runs in.
+      connection: { TimeZone: "UTC" },
       types: {
+        utcTimestamp: {
+          to: 1114,
+          from: [1114],
+          serialize: (v: unknown) => (v instanceof Date ? v.toISOString() : String(v)),
+          parse: (v: string) => new Date(v.replace(" ", "T") + "Z"),
+        },
         // postgres.js returns NUMERIC/DECIMAL as strings by default (to avoid
         // float precision loss). Every DECIMAL column in this app (scores,
         // coordinates, thresholds, readings) is declared `number` in the
