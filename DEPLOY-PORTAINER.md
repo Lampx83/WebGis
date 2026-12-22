@@ -28,6 +28,7 @@ thường trong cùng Docker network (`db:5432`).
    | `POSTGRES_DB` | `webgis` | tên DB |
    | `WEB_PORT` | `8043` | cổng publish ra host |
    | `AUTH_SECRET` | *(bắt buộc)* | chuỗi ngẫu nhiên ≥ 32 ký tự (`openssl rand -base64 48`); thiếu thì web không khởi động |
+   | `ADMIN_INITIAL_PASSWORD` | *(cài mới)* | mật khẩu quản trị viên đầu tiên, ≥ 8 ký tự; bỏ qua khi đã có người dùng |
    | `INGEST_API_KEY` | *(tuỳ chọn)* | khóa cho thiết bị IoT gửi dữ liệu, ≥ 16 ký tự |
 
 4. **Deploy the stack**. Portainer sẽ build image `web` và kéo image `db`.
@@ -83,8 +84,9 @@ Rồi sửa `docker-compose.yml`: thay block `build:` của service `web` bằng
 
 ## Tài khoản & phân quyền
 
-- Tài khoản seed `admin` / `Admin@123` **bắt buộc đổi mật khẩu** ở lần đăng nhập đầu
-  (trang `/admin/change-password`); trước đó mọi API quản trị đều trả 403.
+- Không có tài khoản mặc định. Lần cài mới, đặt `ADMIN_INITIAL_PASSWORD` để tạo quản trị viên đầu tiên
+  (chỉ khi database chưa có người dùng). Database cài từ bản cũ còn giữ mật khẩu seed sẽ **bắt buộc đổi**
+  ở lần đăng nhập kế tiếp.
 - `GET` các API dữ liệu (thiết bị, cảnh báo, bản đồ…) vẫn công khai cho dashboard; mọi
   thao tác ghi cần đăng nhập với vai trò `operator` trở lên, xóa thiết bị / dọn dữ liệu /
   quản lý người dùng cần `admin`.

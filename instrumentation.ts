@@ -5,6 +5,9 @@ export async function register() {
   const { getAuthSecret } = await import("./lib/session")
   getAuthSecret() // throws in production when AUTH_SECRET is missing/placeholder/short
 
+  const { ensureAdmin } = await import("./lib/bootstrap")
+  void ensureAdmin() // not awaited: a slow database must not delay server start
+
   const { startJobs } = await import("./lib/jobs")
   startJobs()
 

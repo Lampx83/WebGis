@@ -32,14 +32,4 @@ CREATE TABLE IF NOT EXISTS auth_audit_log (
 );
 CREATE INDEX IF NOT EXISTS idx_auth_audit_user ON auth_audit_log(user_id);
 
--- Tài khoản quản trị mặc định.
--- Mật khẩu mặc định: Admin@123  (ĐỔI NGAY sau lần đăng nhập đầu)
-INSERT INTO users (username, email, password_hash, full_name, role)
-VALUES (
-  'admin',
-  'admin@webgis.local',
-  '$2b$10$qVUSfDNhBQ6/eEMqNNomeeg0k9dIphm4RyVFZzTkvnrGyqDlx0gGC',
-  'Quản trị hệ thống',
-  'admin'
-)
-ON CONFLICT (username) DO NOTHING;
+-- Không seed tài khoản ở đây: ứng dụng tạo quản trị viên đầu tiên từ ADMIN_INITIAL_PASSWORD (lib/bootstrap.ts).

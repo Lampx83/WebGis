@@ -13,8 +13,8 @@ npm ci
 npm run dev          # http://localhost:3000 — không cần DATABASE_URL (dùng dữ liệu mẫu)
 ```
 
-Có cơ sở dữ liệu: đặt `DATABASE_URL`, nạp `scripts/01..07-*.sql` theo thứ tự tên file, xem `.env.example`.
-Ở dev, tài khoản mẫu là `admin` / `Admin@123` (production bắt buộc đổi mật khẩu ở lần đăng nhập đầu).
+Có cơ sở dữ liệu: đặt `DATABASE_URL`, nạp `scripts/*.sql` theo thứ tự tên file, xem `.env.example`.
+Không có tài khoản mặc định: đặt `ADMIN_INITIAL_PASSWORD` (≥ 8 ký tự, ví dụ trong `.env.local`) để tạo quản trị viên đầu tiên khi database chưa có người dùng, hoặc để đăng nhập `admin` ở chế độ dữ liệu mẫu.
 
 ## Kiểm tra chất lượng
 
