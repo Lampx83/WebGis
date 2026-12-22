@@ -57,7 +57,7 @@ Rồi sửa `docker-compose.yml`: thay block `build:` của service `web` bằng
 ## Database
 
 - Schema được tạo **tự động chỉ ở lần đầu** (khi volume `db_data` còn rỗng), bằng
-  cách nạp `scripts/01..07-*.sql` theo thứ tự tên file.
+  cách nạp `scripts/*.sql` theo thứ tự tên file.
 - Muốn nạp lại từ đầu: xóa volume `db_data` (Portainer → Volumes) rồi redeploy.
 - Thêm bảng/seed mới về sau: chạy SQL thủ công qua **Portainer → Containers →
   db → Console** (`psql -U webgis -d webgis`), vì initdb không chạy lại trên
@@ -78,6 +78,8 @@ Rồi sửa `docker-compose.yml`: thay block `build:` của service `web` bằng
   (thư mục `scripts/` được mount vào đó). Chưa migrate thì app **vẫn chạy**: vẫn chặn tài khoản bị xóa/khóa/đổi
   vai trò, nhưng chưa thu hồi được phiên theo `token_version` và nhật ký thao tác chưa lưu tên người thao tác
   (log cảnh báo `[auth] users.token_version missing`; app tự nhận schema mới trong ≤ 60 giây sau khi migrate).
+- Nên chạy thêm [`scripts/09-query-indexes.sql`](scripts/09-query-indexes.sql) theo cùng cách (chỉ thêm chỉ mục,
+  idempotent; thiếu thì app vẫn đúng, chỉ chậm hơn khi dữ liệu lớn).
 - Nếu chưa đặt `DATABASE_URL`, app chạy **mock data mode** (không cần DB) — hữu ích để
   kiểm tra nhanh giao diện. Ở production chế độ này bị tắt tài khoản admin giả, trừ khi
   đặt `DEMO_MODE=true`.
@@ -127,4 +129,18 @@ curl -X POST http://<host>:8043/api/devices/1/readings \
 curl http://<host>:8043/                 # trang chủ → 200
 curl http://<host>:8043/api/health       # {"status":"ok","database":"up"}
 curl http://<host>:8043/api/devices      # trả JSON danh sách thiết bị (từ DB)
+```
+
+## Sao lưu và khôi phục
+
+Service `db-backup` chạy `pg_dump` mỗi ngày vào volume `db_backups`, giữ `BACKUP_KEEP_DAYS` ngày (mặc định 14).
+Volume này nằm cùng máy với database: hãy chép định kỳ sang nơi khác.
+
+```bash
+# Sao lưu ngay (ví dụ trước khi chạy migration)
+docker compose exec db-backup sh /ops/db-backup.sh once
+docker compose exec db-backup ls -lh /backups
+
+# Khôi phục vào database đang chạy (dừng service web trước)
+docker compose exec db-backup sh -c 'pg_restore --clean --if-exists -d "$PGDATABASE" /backups/<tên-file>.dump'
 ```

@@ -95,13 +95,17 @@ export async function GET() {
       }
     })
 
+    // Totals come from the device list: a camera feeds two modules but is still one device.
+    const totals = { normal: 0, warning: 0, alarm: 0 }
+    for (const d of devices) totals[classify(d as any)]++
+
     const status = {
       modules: live,
       summary: {
-        total_devices: live.reduce((sum: number, m: any) => sum + m.total_devices, 0),
-        normal_count: live.reduce((sum: number, m: any) => sum + m.normal_count, 0),
-        warning_count: live.reduce((sum: number, m: any) => sum + m.warning_count, 0),
-        alarm_count: live.reduce((sum: number, m: any) => sum + m.alarm_count, 0),
+        total_devices: devices.length,
+        normal_count: totals.normal,
+        warning_count: totals.warning,
+        alarm_count: totals.alarm,
       },
     }
 

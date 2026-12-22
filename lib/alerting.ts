@@ -1,5 +1,5 @@
 import type postgres from "postgres"
-import { evaluateThreshold, PARAMETER_TO_COLUMN } from "./thresholds"
+import { worstViolations, type ThresholdRow } from "./thresholds"
 
 type Sql = postgres.Sql
 
@@ -23,13 +23,9 @@ export async function applyThresholdAlerts(tx: Sql, deviceId: number, values: Re
     WHERE device_id = ${deviceId} AND enabled = true
   `
 
-  for (const th of thresholds) {
-    const column = PARAMETER_TO_COLUMN[th.parameter_type]
-    const value = column ? values[column] : undefined
-    if (value === undefined || value === null) continue // parameter not part of this reading
-
-    const violation = evaluateThreshold(value, th.comparison_operator, th.warning_threshold, th.alert_threshold)
-    const type = thresholdAlertType(th.parameter_type)
+  const results = worstViolations(thresholds as unknown as (ThresholdRow & { id: number })[], values)
+  for (const [parameter, { value, violation, rule: th }] of results) {
+    const type = thresholdAlertType(parameter)
 
     const [active] = await tx`
       SELECT id, severity FROM alerts
@@ -69,4 +65,16 @@ export async function applyThresholdAlerts(tx: Sql, deviceId: number, values: Re
       VALUES (${deviceId}, ${th.parameter_type}, ${value}, ${limit}, ${violation}, ${alertId})
     `
   }
+}
+
+/** After a threshold is disabled or deleted nothing would ever resolve its alert, so do it now. */
+export async function resolveOrphanedThresholdAlerts(sql: Sql, deviceId: number, parameter: string) {
+  await sql`
+    UPDATE alerts SET status = 'resolved', resolved_at = NOW()
+    WHERE device_id = ${deviceId} AND alert_type = ${thresholdAlertType(parameter)} AND status = 'active'
+      AND NOT EXISTS (
+        SELECT 1 FROM threshold_configurations
+        WHERE device_id = ${deviceId} AND parameter_type = ${parameter} AND enabled = true
+      )
+  `
 }

@@ -1,5 +1,6 @@
 import { getDb, isDbAvailable, type Device } from "@/lib/db"
 import { authorize } from "@/lib/authz"
+import { validateDevice } from "@/lib/device-input"
 import { DEVICE_FIELDS, recordAudit, summarize } from "@/lib/audit"
 
 const MOCK_DEVICES: Device[] = [
@@ -95,6 +96,9 @@ export async function POST(request: Request) {
       return Response.json({ error: "Missing required fields" }, { status: 400 })
     }
 
+    const problem = validateDevice({ name, type, latitude, longitude })
+    if (problem) return Response.json({ error: problem }, { status: 400 })
+
     if (!isDbAvailable()) {
       return Response.json({ error: "Database not configured" }, { status: 503 })
     }
@@ -114,6 +118,9 @@ export async function POST(request: Request) {
     })
     return Response.json(result[0], { status: 201 })
   } catch (error) {
+    if ((error as { code?: string }).code === "23505") {
+      return Response.json({ error: "Mã thiết bị đã tồn tại" }, { status: 409 })
+    }
     console.error("Error creating device:", error)
     return Response.json({ error: "Failed to create device" }, { status: 500 })
   }

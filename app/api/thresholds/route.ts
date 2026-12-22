@@ -1,5 +1,6 @@
 import { getDb, isDbAvailable, type ThresholdConfiguration } from "@/lib/db"
 import { authorize } from "@/lib/authz"
+import { validateThreshold } from "@/lib/thresholds"
 import { THRESHOLD_FIELDS, recordAudit, summarize } from "@/lib/audit"
 
 const MOCK_THRESHOLDS: ThresholdConfiguration[] = [
@@ -68,14 +69,25 @@ export async function POST(request: Request) {
       return Response.json({ error: "Database not configured" }, { status: 503 })
     }
 
+    const candidate = {
+      parameter_type,
+      comparison_operator: comparison_operator || ">",
+      warning_threshold: Number(warning_threshold),
+      alert_threshold: Number(alert_threshold),
+    }
+    const problem = validateThreshold(candidate)
+    if (problem) return Response.json({ error: problem }, { status: 400 })
+
     const sql = getDb()
+    const [device] = await sql`SELECT id FROM devices WHERE id = ${Number(device_id) || 0}`
+    if (!device) return Response.json({ error: "Không tìm thấy thiết bị" }, { status: 404 })
+
     const result = await sql`
       INSERT INTO threshold_configurations 
       (device_id, parameter_type, warning_threshold, alert_threshold, comparison_operator, description, enabled)
-      VALUES (${device_id}, ${parameter_type}, ${warning_threshold}, ${alert_threshold}, ${comparison_operator || ">"}, ${description || null}, true)
+      VALUES (${device.id}, ${parameter_type}, ${candidate.warning_threshold}, ${candidate.alert_threshold}, ${candidate.comparison_operator}, ${description || null}, true)
       RETURNING *
     `
-
     await recordAudit(auth.actor, {
       action: "threshold.create",
       resource_type: "threshold",

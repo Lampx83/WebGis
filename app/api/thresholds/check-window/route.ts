@@ -157,22 +157,6 @@ export async function POST(request: Request) {
       message,
     }
 
-    // Save anomaly record if anomaly detected
-    if (anomalyDetected) {
-      try {
-        const windowStart = new Date(Date.now() - 60 * 60 * 1000).toISOString()
-        const windowEnd = new Date().toISOString()
-
-        await sql`
-          INSERT INTO environmental_anomalies 
-          (device_id, parameter_type, anomaly_detected, violation_percentage, readings_count, violations_count, max_value, avg_value, threshold_80_percent, window_start, window_end)
-          VALUES (${device_id}, ${parameter_type}, true, ${violationPercentage}, ${readings.length}, ${violationsCount}, ${maxValue}, ${avgValue}, ${threshold_80_percent}, ${windowStart}, ${windowEnd})
-        `
-      } catch (error) {
-        console.error("Failed to save anomaly record:", error)
-      }
-    }
-
     return Response.json({ anomalies: anomalyDetected ? [anomaly] : [] })
   } catch (error) {
     console.error("Error checking window thresholds:", error)
