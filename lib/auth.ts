@@ -19,28 +19,27 @@ export interface AuthUser {
 
 export const MIN_PASSWORD_LENGTH = 8
 
-// Hash of the default password shipped in scripts/02-users-schema.sql.
-// Any account still carrying this hash is forced to pick a new password.
-const DEFAULT_PASSWORD_HASH = "$2b$10$qVUSfDNhBQ6/eEMqNNomeeg0k9dIphm4RyVFZzTkvnrGyqDlx0gGC"
-const DEFAULT_PASSWORD_PLAIN = "Admin@123"
+// Hash of the password that older releases seeded into every database.
+// Any account still carrying it is forced to pick a new one. New installs seed nothing
+// (see lib/bootstrap.ts).
+const LEGACY_SEED_HASH = "$2b$10$qVUSfDNhBQ6/eEMqNNomeeg0k9dIphm4RyVFZzTkvnrGyqDlx0gGC"
 
-// Mock-mode (no DATABASE_URL) fallback admin. Only available outside
-// production, or when DEMO_MODE=true is set explicitly.
-function mockUsersEnabled(): boolean {
-  return process.env.NODE_ENV !== "production" || process.env.DEMO_MODE === "true"
-}
-
-const MOCK_USERS: (AuthUser & { password_hash: string })[] = [
-  {
+// Mock-mode (no DATABASE_URL) fallback admin. Only available outside production, or when
+// DEMO_MODE=true, and only if ADMIN_INITIAL_PASSWORD is set.
+function mockAdmin(username: string): (AuthUser & { password_hash: string }) | null {
+  const password = process.env.ADMIN_INITIAL_PASSWORD
+  const enabled = process.env.NODE_ENV !== "production" || process.env.DEMO_MODE === "true"
+  if (!enabled || !password || username !== (process.env.ADMIN_USERNAME || "admin")) return null
+  return {
     id: 1,
-    username: "admin",
-    email: "admin@webgis.local",
+    username,
+    email: null,
     full_name: "Quản trị hệ thống (mock)",
     role: "admin",
     is_active: true,
-    password_hash: DEFAULT_PASSWORD_HASH,
-  },
-]
+    password_hash: bcrypt.hashSync(password, 10),
+  }
+}
 
 export async function hashPassword(plain: string): Promise<string> {
   return bcrypt.hash(plain, 10)
@@ -56,7 +55,7 @@ export function validateNewPassword(password: unknown): string | null {
     return `Mật khẩu phải có ít nhất ${MIN_PASSWORD_LENGTH} ký tự`
   }
   if (password.length > 128) return "Mật khẩu quá dài"
-  if (password === DEFAULT_PASSWORD_PLAIN) return "Không được dùng lại mật khẩu mặc định"
+  if (bcrypt.compareSync(password, LEGACY_SEED_HASH)) return "Không được dùng lại mật khẩu mặc định"
   return null
 }
 
@@ -72,17 +71,17 @@ export async function authenticate(username: string, password: string): Promise<
       FROM users WHERE username = ${username} LIMIT 1
     `
     record = (rows[0] as any) ?? null
-  } else if (mockUsersEnabled()) {
-    record = MOCK_USERS.find((u) => u.username === username) ?? null
+  } else {
+    record = mockAdmin(username)
   }
 
   // Always burn one bcrypt compare so response time does not reveal whether the user exists.
-  const ok = await verifyPassword(password, record?.password_hash ?? DEFAULT_PASSWORD_HASH)
+  const ok = await verifyPassword(password, record?.password_hash ?? LEGACY_SEED_HASH)
   if (!record || !record.is_active || !ok) return null
 
   const { password_hash, ...user } = record
   // Without a DB the password cannot be changed, so don't trap mock mode in a forced-change loop.
-  return { ...user, must_change_password: usingDb && password_hash === DEFAULT_PASSWORD_HASH } as AuthUser
+  return { ...user, must_change_password: usingDb && password_hash === LEGACY_SEED_HASH } as AuthUser
 }
 
 /**
