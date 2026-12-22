@@ -1,9 +1,11 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { AlertCircle, CheckCircle, AlertTriangle } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { useTranslation } from "@/lib/use-translation"
+import { fetchArray } from "./api-client"
+import { usePolling } from "./use-polling"
 
 interface Alert {
   id: number
@@ -25,24 +27,16 @@ interface MonitoringStatus {
 }
 
 export function WarningPanel({ monitoringStatus }: { monitoringStatus: MonitoringStatus | null }) {
-  const [alerts, setAlerts] = useState<Alert[]>([])
+  const [alerts, setAlerts] = useState<Alert[] | null>(null)
+  const [failed, setFailed] = useState(false)
   const { t } = useTranslation()
 
-  useEffect(() => {
-    const fetchAlerts = async () => {
-      try {
-        const res = await fetch("/api/alerts?status=active&limit=5")
-        const data = await res.json()
-        if (res.ok && Array.isArray(data)) setAlerts(data)
-      } catch (error) {
-        console.error("Failed to fetch alerts:", error)
-      }
-    }
-
-    fetchAlerts()
-    const interval = setInterval(fetchAlerts, 30000)
-    return () => clearInterval(interval)
-  }, [])
+  usePolling(async (isCancelled) => {
+    const data = await fetchArray<Alert>("/api/alerts?status=active&limit=5")
+    if (isCancelled()) return
+    if (data) setAlerts(data)
+    setFailed(!data)
+  }, 30000)
 
   return (
     <div className="space-y-4">
@@ -54,7 +48,7 @@ export function WarningPanel({ monitoringStatus }: { monitoringStatus: Monitorin
           <CheckCircle className="h-5 w-5 text-green-600" />
           <div>
             <p className="text-xs text-muted-foreground">{t("alerts", "normalDevices")}</p>
-            <p className="font-bold text-foreground">{monitoringStatus?.summary.normal_count || 0}</p>
+            <p className="font-bold text-foreground">{monitoringStatus?.summary.normal_count ?? "—"}</p>
           </div>
         </div>
 
@@ -62,7 +56,7 @@ export function WarningPanel({ monitoringStatus }: { monitoringStatus: Monitorin
           <AlertTriangle className="h-5 w-5 text-yellow-600" />
           <div>
             <p className="text-xs text-muted-foreground">{t("dashboard", "warnings")}</p>
-            <p className="font-bold text-foreground">{monitoringStatus?.summary.warning_count || 0}</p>
+            <p className="font-bold text-foreground">{monitoringStatus?.summary.warning_count ?? "—"}</p>
           </div>
         </div>
 
@@ -70,7 +64,7 @@ export function WarningPanel({ monitoringStatus }: { monitoringStatus: Monitorin
           <AlertCircle className="h-5 w-5 text-red-600" />
           <div>
             <p className="text-xs text-muted-foreground">{t("dashboard", "alarms")}</p>
-            <p className="font-bold text-foreground">{monitoringStatus?.summary.alarm_count || 0}</p>
+            <p className="font-bold text-foreground">{monitoringStatus?.summary.alarm_count ?? "—"}</p>
           </div>
         </div>
       </div>
@@ -79,8 +73,13 @@ export function WarningPanel({ monitoringStatus }: { monitoringStatus: Monitorin
       <div className="mt-6">
         <h4 className="text-sm font-semibold mb-2">{t("alerts", "recentAlerts")}</h4>
         <div className="space-y-2 max-h-48 overflow-y-auto">
-          {alerts.length === 0 ? (
-            <p className="text-xs text-primary-foreground">{t("alerts", "noActiveAlerts")}</p>
+          {failed && (
+            <p role="alert" className="text-xs rounded border border-red-300 bg-red-50 text-red-700 p-2">
+              {t("alerts", "loadFailed")}
+            </p>
+          )}
+          {!alerts?.length ? (
+            !failed && <p className="text-xs text-primary-foreground">{t("alerts", "noActiveAlerts")}</p>
           ) : (
             alerts.map((alert) => (
               <Card key={alert.id} className="bg-card-foreground/5">

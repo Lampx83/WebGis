@@ -2,6 +2,7 @@
 
 import { Card } from "@/components/ui/card"
 import { useTranslation } from "@/lib/use-translation"
+import { moduleKey, moduleLabel } from "./module-names"
 
 interface MonitoringModule {
   name: string
@@ -29,17 +30,31 @@ export function MonitoringModules({ monitoringStatus, selectedModule, onSelectMo
     <div className="space-y-4">
       <h3 className="font-semibold text-sidebar-foreground">{t("monitoringModules", "monitoringModules")}</h3>
 
+      <button
+        type="button"
+        onClick={() => onSelectModule("overview")}
+        aria-pressed={selectedModule === "overview"}
+        className={`w-full px-3 py-2 rounded-lg border text-sm font-semibold transition-colors ${
+          selectedModule === "overview"
+            ? "bg-primary text-primary-foreground border-primary"
+            : "bg-card text-card-foreground border-border hover:bg-accent"
+        }`}
+      >
+        {t("dashboard", "overview")}
+      </button>
+
       <div className="grid grid-cols-1 gap-3">
+        {!monitoringStatus && <p className="text-sm text-muted-foreground">—</p>}
         {modules.map((module) => (
           <Card
             key={module.name}
             className={`cursor-pointer transition-all ${
-              selectedModule === module.name ? "ring-2 ring-sidebar-primary bg-sidebar-accent/50" : ""
+              selectedModule === moduleKey(module.name) ? "ring-2 ring-sidebar-primary bg-sidebar-accent/50" : ""
             }`}
             onClick={() => onSelectModule(module.name)}
           >
             <div className="p-3">
-              <p className="font-semibold text-sm capitalize mb-2">{module.name.replace(/_/g, " ")}</p>
+              <p className="font-semibold text-sm capitalize mb-2">{moduleLabel(module.name, t)}</p>
               <div className="grid grid-cols-3 gap-2 text-xs">
                 <div className="text-center">
                   <p className="font-bold text-green-600">{module.normal_count}</p>

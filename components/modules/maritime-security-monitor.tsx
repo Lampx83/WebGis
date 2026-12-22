@@ -1,9 +1,11 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Camera, Video, Clock } from "lucide-react"
 import { useTranslation } from "@/lib/use-translation"
+import { fetchArray } from "../api-client"
+import { usePolling } from "../use-polling"
 import { CheckCircle } from "lucide-react"
 
 interface DetectionEvent {
@@ -26,38 +28,43 @@ interface Device {
   name: string
 }
 
+/** detected_objects is free text written by the ingest client: never trust it to be a JSON array. */
+function parseDetectedObjects(raw: unknown): string[] {
+  try {
+    const value = typeof raw === "string" ? JSON.parse(raw || "[]") : raw
+    return Array.isArray(value) ? value.map(String) : []
+  } catch {
+    return typeof raw === "string" ? [raw] : []
+  }
+}
+
 export function MaritimeSecurityMonitor({ devices }: { devices: Device[] }) {
-  const [detections, setDetections] = useState<DetectionEvent[]>([])
-  const [loading, setLoading] = useState(true)
+  const [loaded, setLoaded] = useState<{ filter: string; detections: DetectionEvent[] } | null>(null)
+  const [failed, setFailed] = useState(false)
   const [filter, setFilter] = useState<"all" | "unprocessed" | "high">("unprocessed")
   const { t } = useTranslation()
 
-  useEffect(() => {
-    const fetchDetections = async () => {
-      try {
-        const params = new URLSearchParams()
-        if (filter === "unprocessed") {
-          params.set("processed", "false")
-        } else if (filter === "high") {
-          params.set("severity", "high")
-        }
-
-        const res = await fetch(`/api/security/detections?${params}`)
-        const data = await res.json()
-        setDetections(Array.isArray(data) ? data : [])
-      } catch (error) {
-        console.error("Failed to fetch detections:", error)
-        setDetections([])
-      } finally {
-        setLoading(false)
+  usePolling(
+    async (isCancelled) => {
+      const params = new URLSearchParams()
+      if (filter === "unprocessed") {
+        params.set("processed", "false")
+      } else if (filter === "high") {
+        params.set("severity", "high")
       }
-    }
 
-    fetchDetections()
-    const interval = setInterval(fetchDetections, 15000) // Refresh every 15 seconds
+      const data = await fetchArray<DetectionEvent>(`/api/security/detections?${params}`)
+      if (isCancelled()) return
+      if (data) setLoaded({ filter, detections: data })
+      setFailed(!data)
+    },
+    15000,
+    filter,
+  )
 
-    return () => clearInterval(interval)
-  }, [filter])
+  const hasData = loaded?.filter === filter
+  const detections = hasData ? loaded.detections : []
+  const count = (matches: (d: DetectionEvent) => boolean) => (hasData ? detections.filter(matches).length : "—")
 
   const getDeviceName = (deviceId: number) => {
     return devices.find((d) => d.id === deviceId)?.name || `Device ${deviceId}`
@@ -105,19 +112,19 @@ export function MaritimeSecurityMonitor({ devices }: { devices: Device[] }) {
     return date.toLocaleDateString()
   }
 
-  if (loading) {
+  if (!hasData && !failed) {
     return <div className="p-4 text-muted-foreground">{t("maritimeSecurity", "loadingSecurityDetections")}</div>
   }
 
   return (
-    <div className="p-8 space-y-6">
+    <div className="p-4 md:p-8 space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h3 className="text-xl font-bold">{t("security.maritimeSecurityMonitoring")}</h3>
           <p className="text-sm text-muted-foreground">{t("security.realTimeObjectDetectionIntrusion")}</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {(["all", "unprocessed", "high"] as const).map((f) => (
             <button
               key={f}
@@ -138,6 +145,12 @@ export function MaritimeSecurityMonitor({ devices }: { devices: Device[] }) {
         </div>
       </div>
 
+      {failed && (
+        <p role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {t("security", "loadFailed")}
+        </p>
+      )}
+
       {/* Statistics Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Card>
@@ -145,7 +158,7 @@ export function MaritimeSecurityMonitor({ devices }: { devices: Device[] }) {
             <CardTitle className="text-sm">{t("security.totalDetections")}</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-3xl font-bold text-primary">{detections.length}</p>
+            <p className="text-3xl font-bold text-primary">{count(() => true)}</p>
           </CardContent>
         </Card>
         <Card>
@@ -153,7 +166,7 @@ export function MaritimeSecurityMonitor({ devices }: { devices: Device[] }) {
             <CardTitle className="text-sm">{t("security.highSeverityCount")}</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-3xl font-bold text-red-600">{detections.filter((d) => d.severity === "high").length}</p>
+            <p className="text-3xl font-bold text-red-600">{count((d) => d.severity === "high")}</p>
           </CardContent>
         </Card>
         <Card>
@@ -161,7 +174,7 @@ export function MaritimeSecurityMonitor({ devices }: { devices: Device[] }) {
             <CardTitle className="text-sm">{t("security.unprocessedCount")}</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-3xl font-bold text-orange-600">{detections.filter((d) => !d.processed).length}</p>
+            <p className="text-3xl font-bold text-orange-600">{count((d) => !d.processed)}</p>
           </CardContent>
         </Card>
       </div>
@@ -174,7 +187,9 @@ export function MaritimeSecurityMonitor({ devices }: { devices: Device[] }) {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          {detections.length === 0 ? (
+          {!hasData ? (
+            <div className="py-12 text-center text-muted-foreground">—</div>
+          ) : detections.length === 0 ? (
             <div className="flex items-center justify-center py-12 text-muted-foreground">
               <CheckCircle className="h-8 w-8 mr-3" />
               {t("security.noIntrusionEvents")}
@@ -182,7 +197,7 @@ export function MaritimeSecurityMonitor({ devices }: { devices: Device[] }) {
           ) : (
             <div className="space-y-4">
               {detections.map((detection) => {
-                const objects = JSON.parse(detection.detected_objects || "[]")
+                const objects = parseDetectedObjects(detection.detected_objects)
                 return (
                   <div key={detection.id} className={`p-4 rounded-lg border-2 ${getSeverityColor(detection.severity)}`}>
                     <div className="flex gap-4">
@@ -202,8 +217,8 @@ export function MaritimeSecurityMonitor({ devices }: { devices: Device[] }) {
                       </div>
 
                       {/* Details */}
-                      <div className="flex-1">
-                        <div className="flex items-start justify-between mb-2">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex flex-wrap items-start justify-between gap-2 mb-2">
                           <div>
                             <p className="font-semibold text-lg capitalize">
                               {t(`security.${detection.detection_type}`)}
@@ -216,7 +231,7 @@ export function MaritimeSecurityMonitor({ devices }: { devices: Device[] }) {
                               {formatTime(detection.created_at)}
                             </p>
                             <p className="font-semibold">
-                              {detection.confidence_score.toFixed(1)}% {t("security.confidence")}
+                              {Number(detection.confidence_score).toFixed(1)}% {t("security.confidence")}
                             </p>
                           </div>
                         </div>
@@ -225,7 +240,7 @@ export function MaritimeSecurityMonitor({ devices }: { devices: Device[] }) {
                         <div className="mb-2">
                           <p className="text-xs font-semibold mb-1">{t("security.detectedObjects")}:</p>
                           <div className="flex flex-wrap gap-2">
-                            {objects.map((obj: string, idx: number) => (
+                            {objects.map((obj, idx) => (
                               <span key={idx} className="px-2 py-1 bg-current/10 rounded text-xs capitalize">
                                 {obj}
                               </span>
@@ -234,7 +249,7 @@ export function MaritimeSecurityMonitor({ devices }: { devices: Device[] }) {
                         </div>
 
                         {/* Location & Media */}
-                        <div className="flex items-center justify-between text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                           {detection.location_description && (
                             <p className="opacity-75">{detection.location_description}</p>
                           )}

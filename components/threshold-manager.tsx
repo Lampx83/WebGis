@@ -1,9 +1,13 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { Trash2, Edit2 } from "lucide-react"
+import type React from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { Trash2, Edit2, Plus } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Button } from "@/components/ui/button"
 import { useTranslation } from "@/lib/use-translation"
+import { apiError, fetchArray } from "./api-client"
+import { parameterLabel, parameterUnit, parametersForDeviceType } from "./parameters"
 
 interface Threshold {
   id: number
@@ -22,16 +26,15 @@ interface Device {
   type: string
 }
 
-const PARAMETERS = [
-  { value: "wind_speed", label: "windSpeed" },
-  { value: "rainfall", label: "rainfall" },
-  { value: "water_level", label: "waterLevel" },
-  { value: "aqi", label: "aqi" },
-  { value: "temperature", label: "temperature" },
-  { value: "humidity", label: "humidity" },
-  { value: "pm25", label: "pm25" },
-  { value: "pm10", label: "pm10" },
-]
+interface FormState {
+  id: number | null // null = creating
+  parameter_type: string
+  warning_threshold: string
+  alert_threshold: string
+  comparison_operator: string
+  enabled: boolean
+  description: string
+}
 
 const OPERATORS = [
   { value: ">", label: "greaterThan" },
@@ -40,63 +43,146 @@ const OPERATORS = [
   { value: "<=", label: "lessOrEqual" },
 ]
 
+const FIELD = "w-full mt-1 px-3 py-2 border border-input rounded-md bg-background"
+
 export function ThresholdManager() {
   const { t } = useTranslation()
-  const [devices, setDevices] = useState<Device[]>([])
-  const [thresholds, setThresholds] = useState<Threshold[]>([])
+  const [devices, setDevices] = useState<Device[] | null>(null)
+  const [devicesFailed, setDevicesFailed] = useState(false)
   const [selectedDevice, setSelectedDevice] = useState<string>("")
-  const [isLoading, setIsLoading] = useState(true)
+  // Tagged with the device so switching devices never shows the previous list.
+  const [list, setList] = useState<{ deviceId: string; items: Threshold[] | null } | null>(null)
+  const [form, setForm] = useState<FormState | null>(null)
+  const [error, setError] = useState("")
+  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const devicesRes = await fetch("/api/devices")
-        const raw = await devicesRes.json()
-        const devicesData = devicesRes.ok && Array.isArray(raw) ? raw : []
-        setDevices(devicesData)
-
-        if (devicesData.length > 0) {
-          setSelectedDevice(devicesData[0].id.toString())
-        }
-      } catch (error) {
-        console.error("Failed to fetch devices:", error)
-      } finally {
-        setIsLoading(false)
+    ;(async () => {
+      const data = await fetchArray<Device>("/api/devices")
+      if (!data) {
+        setDevicesFailed(true)
+        return
       }
-    }
+      setDevices(data)
+      if (data.length > 0) setSelectedDevice(data[0].id.toString())
+    })()
+  }, [])
 
-    fetchData()
+  const latestRequest = useRef(0)
+  const loadThresholds = useCallback(async (deviceId: string) => {
+    const request = ++latestRequest.current
+    const items = await fetchArray<Threshold>(`/api/thresholds?device_id=${deviceId}`)
+    // A slow answer for a previously selected device must not replace the current list.
+    if (request === latestRequest.current) setList({ deviceId, items })
   }, [])
 
   useEffect(() => {
-    if (!selectedDevice) return
+    if (selectedDevice) loadThresholds(selectedDevice)
+  }, [selectedDevice, loadThresholds])
 
-    const fetchThresholds = async () => {
-      try {
-        const res = await fetch(`/api/thresholds?device_id=${selectedDevice}`)
-        const data = await res.json()
-        setThresholds(res.ok && Array.isArray(data) ? data : [])
-      } catch (error) {
-        console.error("Failed to fetch thresholds:", error)
-      }
+  const device = devices?.find((d) => d.id.toString() === selectedDevice)
+  const parameters = parametersForDeviceType(device?.type ?? "")
+  const current = list && list.deviceId === selectedDevice ? list : null
+  const thresholds = current?.items ?? []
+
+  const openCreate = () => {
+    setError("")
+    setForm({
+      id: null,
+      parameter_type: parameters[0],
+      warning_threshold: "",
+      alert_threshold: "",
+      comparison_operator: ">",
+      enabled: true,
+      description: "",
+    })
+  }
+
+  const openEdit = (threshold: Threshold) => {
+    setError("")
+    setForm({
+      id: threshold.id,
+      parameter_type: threshold.parameter_type,
+      warning_threshold: String(threshold.warning_threshold),
+      alert_threshold: String(threshold.alert_threshold),
+      comparison_operator: threshold.comparison_operator,
+      enabled: threshold.enabled,
+      description: threshold.description ?? "",
+    })
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!form) return
+    const warning = Number(form.warning_threshold)
+    const alert = Number(form.alert_threshold)
+    if (!form.warning_threshold.trim() || !form.alert_threshold.trim() || !Number.isFinite(warning + alert)) {
+      setError(t("thresholds", "invalidNumber"))
+      return
     }
 
-    fetchThresholds()
-  }, [selectedDevice])
+    const values = {
+      warning_threshold: warning,
+      alert_threshold: alert,
+      comparison_operator: form.comparison_operator,
+      description: form.description,
+    }
 
-  const handleDelete = async (id: number) => {
-    if (!confirm(t("common", "noData"))) return
-
+    setSaving(true)
+    setError("")
     try {
-      await fetch(`/api/thresholds/${id}`, { method: "DELETE" })
-      setThresholds(thresholds.filter((t) => t.id !== id))
-    } catch (error) {
-      console.error("Failed to delete threshold:", error)
+      const res = await fetch(form.id === null ? "/api/thresholds" : `/api/thresholds/${form.id}`, {
+        method: form.id === null ? "POST" : "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          form.id === null
+            ? { ...values, device_id: Number(selectedDevice), parameter_type: form.parameter_type }
+            : { ...values, enabled: form.enabled },
+        ),
+      })
+      if (!res.ok) {
+        setError(await apiError(res, t("thresholds", "saveFailed")))
+        return
+      }
+      setForm(null)
+      await loadThresholds(selectedDevice)
+    } catch {
+      setError(t("common", "serverUnreachable"))
+    } finally {
+      setSaving(false)
     }
   }
 
-  if (isLoading) {
-    return <div className="p-4">{t("common", "loading")}</div>
+  const handleDelete = async (id: number) => {
+    if (!confirm(t("thresholds", "confirmDelete"))) return
+    setError("")
+    try {
+      const res = await fetch(`/api/thresholds/${id}`, { method: "DELETE" })
+      if (!res.ok) {
+        setError(await apiError(res, t("thresholds", "deleteFailed")))
+        return
+      }
+      if (form?.id === id) setForm(null)
+      await loadThresholds(selectedDevice)
+    } catch {
+      setError(t("common", "serverUnreachable"))
+    }
+  }
+
+  if (devicesFailed) {
+    return (
+      <p role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">
+        {t("common", "loadFailed")}
+      </p>
+    )
+  }
+
+  if (!devices) {
+    return <div className="p-4">{t("common", "loadingEllipsis")}</div>
+  }
+
+  if (devices.length === 0) {
+    return <div className="p-4 text-muted-foreground">{t("admin", "noDevices")}</div>
   }
 
   return (
@@ -106,47 +192,177 @@ export function ThresholdManager() {
       </CardHeader>
       <CardContent className="space-y-4">
         <div>
-          <label className="block text-sm font-medium mb-2">{t("thresholds", "selectDevice")}</label>
+          <label htmlFor="threshold-device" className="block text-sm font-medium mb-2">
+            {t("thresholds", "selectDevice")}
+          </label>
           <select
+            id="threshold-device"
             value={selectedDevice}
-            onChange={(e) => setSelectedDevice(e.target.value)}
+            onChange={(e) => {
+              setSelectedDevice(e.target.value)
+              setForm(null)
+              setError("")
+            }}
             className="w-full px-3 py-2 border border-input rounded-md bg-background"
           >
-            {devices.map((device) => (
-              <option key={device.id} value={device.id}>
-                {device.name}
+            {devices.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
               </option>
             ))}
           </select>
         </div>
 
-        <div className="space-y-2">
-          {thresholds.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{t("common", "noData")}</p>
-          ) : (
-            <div className="space-y-2">
-              {thresholds.map((threshold) => (
-                <div key={threshold.id} className="flex items-center justify-between p-3 bg-card rounded-lg border">
-                  <div className="flex-1">
-                    <p className="font-medium">
-                      {PARAMETERS.find((p) => p.value === threshold.parameter_type)?.label || threshold.parameter_type}
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                      {t("thresholds", "warningThreshold")}: {threshold.warning_threshold}{" "}
-                      {threshold.comparison_operator} {t("thresholds", "alertThreshold")}: {threshold.alert_threshold}
-                    </p>
-                  </div>
-                  <div className="flex gap-2">
-                    <button className="p-2 hover:bg-muted rounded">
-                      <Edit2 className="h-4 w-4" />
-                    </button>
-                    <button onClick={() => handleDelete(threshold.id)} className="p-2 hover:bg-muted rounded">
-                      <Trash2 className="h-4 w-4 text-red-600" />
-                    </button>
-                  </div>
-                </div>
-              ))}
+        {error && (
+          <p role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">
+            {error}
+          </p>
+        )}
+
+        {parameters.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t("thresholds", "noParameters")}</p>
+        ) : (
+          <Button type="button" onClick={openCreate}>
+            <Plus className="h-4 w-4" /> {t("thresholds", "addThreshold")}
+          </Button>
+        )}
+
+        {form && (
+          <form onSubmit={handleSubmit} className="space-y-3 rounded-lg border p-4">
+            <p className="font-semibold">{t("thresholds", form.id === null ? "addThreshold" : "editThreshold")}</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="text-sm font-medium">
+                {t("thresholds", "parameter")}
+                <select
+                  value={form.parameter_type}
+                  onChange={(e) => setForm({ ...form, parameter_type: e.target.value })}
+                  disabled={form.id !== null}
+                  className={`${FIELD} disabled:opacity-60`}
+                >
+                  {(form.id === null ? parameters : [form.parameter_type]).map((p) => (
+                    <option key={p} value={p}>
+                      {parameterLabel(p, t)}
+                      {parameterUnit(p) && ` (${parameterUnit(p)})`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-sm font-medium">
+                {t("thresholds", "operator")}
+                <select
+                  value={form.comparison_operator}
+                  onChange={(e) => setForm({ ...form, comparison_operator: e.target.value })}
+                  className={FIELD}
+                >
+                  {OPERATORS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {t("thresholds", o.label)} ({o.value})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-sm font-medium">
+                {t("thresholds", "warningThreshold")}
+                <input
+                  type="number"
+                  step="any"
+                  required
+                  value={form.warning_threshold}
+                  onChange={(e) => setForm({ ...form, warning_threshold: e.target.value })}
+                  className={FIELD}
+                />
+              </label>
+              <label className="text-sm font-medium">
+                {t("thresholds", "alertThreshold")}
+                <input
+                  type="number"
+                  step="any"
+                  required
+                  value={form.alert_threshold}
+                  onChange={(e) => setForm({ ...form, alert_threshold: e.target.value })}
+                  className={FIELD}
+                />
+              </label>
+              <label className="text-sm font-medium sm:col-span-2">
+                {t("thresholds", "description")}
+                <input
+                  type="text"
+                  value={form.description}
+                  onChange={(e) => setForm({ ...form, description: e.target.value })}
+                  className={FIELD}
+                />
+              </label>
+              {form.id !== null && (
+                <label className="flex items-center gap-2 text-sm font-medium">
+                  <input
+                    type="checkbox"
+                    checked={form.enabled}
+                    onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
+                  />
+                  {t("thresholds", "enabled")}
+                </label>
+              )}
             </div>
+            <div className="flex gap-2">
+              <Button type="submit" disabled={saving}>
+                {t("admin", "save")}
+              </Button>
+              <Button type="button" variant="outline" onClick={() => setForm(null)}>
+                {t("admin", "cancel")}
+              </Button>
+            </div>
+          </form>
+        )}
+
+        <div className="space-y-2">
+          {!current ? (
+            <p className="text-sm text-muted-foreground">{selectedDevice ? t("common", "loadingEllipsis") : "—"}</p>
+          ) : !current.items ? (
+            <p role="alert" className="text-sm text-red-600">
+              {t("common", "loadFailed")}
+            </p>
+          ) : thresholds.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t("thresholds", "noThresholds")}</p>
+          ) : (
+            thresholds.map((threshold) => (
+              <div key={threshold.id} className="flex items-center justify-between gap-2 p-3 bg-card rounded-lg border">
+                <div className="flex-1 min-w-0">
+                  <p className="font-medium">
+                    {parameterLabel(threshold.parameter_type, t)}
+                    {!threshold.enabled && (
+                      <span className="ml-2 text-xs rounded-full bg-gray-200 text-gray-600 px-2 py-0.5">
+                        {t("thresholds", "disabled")}
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    {t("thresholds", "warningThreshold")}: {threshold.comparison_operator} {threshold.warning_threshold}{" "}
+                    {parameterUnit(threshold.parameter_type)} · {t("thresholds", "alertThreshold")}:{" "}
+                    {threshold.comparison_operator} {threshold.alert_threshold}{" "}
+                    {parameterUnit(threshold.parameter_type)}
+                  </p>
+                  {threshold.description && <p className="text-xs text-muted-foreground">{threshold.description}</p>}
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => openEdit(threshold)}
+                    className="p-2 hover:bg-muted rounded"
+                    title={t("thresholds", "editThreshold")}
+                    aria-label={t("thresholds", "editThreshold")}
+                  >
+                    <Edit2 className="h-4 w-4" />
+                  </button>
+                  <button
+                    onClick={() => handleDelete(threshold.id)}
+                    className="p-2 hover:bg-muted rounded"
+                    title={t("thresholds", "deleteThreshold")}
+                    aria-label={t("thresholds", "deleteThreshold")}
+                  >
+                    <Trash2 className="h-4 w-4 text-red-600" />
+                  </button>
+                </div>
+              </div>
+            ))
           )}
         </div>
       </CardContent>

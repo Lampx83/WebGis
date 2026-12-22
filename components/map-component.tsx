@@ -3,6 +3,9 @@
 import { useEffect, useState } from "react"
 import L from "leaflet"
 import { MapContainer, TileLayer, Marker, Popup, GeoJSON, LayersControl, useMap } from "react-leaflet"
+import { useTranslation } from "@/lib/use-translation"
+import { escapeHtml } from "@/lib/gis"
+import { parameterLabel } from "./parameters"
 
 interface Device {
   id: number
@@ -41,23 +44,57 @@ function InvalidateOnResize() {
   return null
 }
 
+// Default marker images are served by this app (copied from leaflet/dist/images).
+L.Marker.prototype.options.icon = L.icon({
+  iconUrl: "/leaflet/marker-icon.png",
+  iconRetinaUrl: "/leaflet/marker-icon-2x.png",
+  shadowUrl: "/leaflet/marker-shadow.png",
+  iconSize: [25, 41],
+  iconAnchor: [12, 41],
+  popupAnchor: [1, -34],
+  shadowSize: [41, 41],
+})
+
+// White glyphs drawn inside the 32x32 pin.
+const GLYPHS: Record<string, string> = {
+  weather: '<path d="M12 16h8.5a3 3 0 0 0 .3-6A5 5 0 0 0 11.4 11a2.6 2.6 0 0 0 .6 5z" fill="#fff"/>',
+  camera: '<rect x="9" y="9" width="10" height="8" rx="1.5" fill="#fff"/><path d="M19 12l4-2.5v7L19 14z" fill="#fff"/>',
+  water_level: '<path d="M16 6c3 3.6 4.8 6.2 4.8 8.4a4.8 4.8 0 0 1-9.6 0C11.2 12.2 13 9.6 16 6z" fill="#fff"/>',
+  alert: '<path d="M16 7v7" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="18.5" r="1.8" fill="#fff"/>',
+}
+
+const TYPE_COLORS: Record<string, string> = { weather: "#0284c7", camera: "#7c3aed", water_level: "#0f766e" }
+
+function deviceIcon(device: Device): L.DivIcon {
+  let color = TYPE_COLORS[device.type] ?? "#475569"
+  let glyph = GLYPHS[device.type] ?? '<circle cx="16" cy="12" r="4" fill="#fff"/>'
+
+  if (device.has_alert) {
+    // The API reports alert severity as high/medium/low; "alarm" is accepted too.
+    color = device.alert_severity === "high" || device.alert_severity === "alarm" ? "#dc2626" : "#d97706"
+    glyph = GLYPHS.alert
+  } else if (device.status === "offline") {
+    color = "#6b7280"
+  } else if (device.status === "error") {
+    color = "#dc2626"
+  }
+
+  const size = device.has_alert ? 40 : 32
+  return L.divIcon({
+    html: `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 32 32"><path d="M16 31S4 20 4 12.5a12 12 0 0 1 24 0C28 20 16 31 16 31z" fill="${color}" stroke="#fff" stroke-width="1.5"/>${glyph}</svg>`,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size],
+    popupAnchor: [0, -size],
+    // A custom class replaces Leaflet's default white box.
+    className: device.has_alert ? "device-marker alert-marker" : "device-marker",
+  })
+}
+
 function MapContent({ devices }: { devices: Device[] }) {
-  const map = useMap()
+  const { t } = useTranslation()
 
-  useEffect(() => {
-    // Fix Leaflet default marker icon
-    const defaultIcon = L.icon({
-      iconUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon.png",
-      iconRetinaUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon-2x.png",
-      shadowUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png",
-      iconSize: [25, 41],
-      iconAnchor: [12, 41],
-      popupAnchor: [1, -34],
-      shadowSize: [41, 41],
-    })
-
-    L.Marker.prototype.options.icon = defaultIcon
-  }, [map])
+  const alertLabel = (type: string) =>
+    type.startsWith("threshold:") ? parameterLabel(type.slice("threshold:".length), t) : type.replace(/_/g, " ")
 
   return (
     <>
@@ -65,33 +102,35 @@ function MapContent({ devices }: { devices: Device[] }) {
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         attribution="&copy; OpenStreetMap contributors"
       />
-      {devices.map((device) => {
-        const icon = L.icon({
-          iconUrl: getIconUrl(device.type, device.status, device.has_alert, device.alert_severity),
-          iconSize: device.has_alert ? [40, 40] : [32, 32],
-          iconAnchor: device.has_alert ? [20, 40] : [16, 32],
-          popupAnchor: [0, device.has_alert ? -40 : -32],
-          className: device.has_alert ? "alert-marker" : "",
-        })
-
-        return (
-          <Marker key={device.id} position={[device.latitude, device.longitude]} icon={icon}>
-            <Popup>
-              <div className="text-sm space-y-1">
-                <p className="font-semibold">{device.name}</p>
-                <p className="text-xs">Type: {device.type}</p>
-                <p className="text-xs">Status: {device.status}</p>
-                <p className="text-xs">Battery: {device.battery_level}%</p>
-                {device.has_alert && (
-                  <p className="text-xs font-semibold text-red-600">
-                    🚨 Alert: {device.alert_type} ({device.alert_severity})
-                  </p>
-                )}
-              </div>
-            </Popup>
-          </Marker>
-        )
-      })}
+      {devices.map((device) => (
+        <Marker
+          key={device.id}
+          position={[device.latitude, device.longitude]}
+          icon={deviceIcon(device)}
+          title={device.name}
+        >
+          <Popup>
+            <div className="text-sm space-y-1">
+              <p className="font-semibold">{device.name}</p>
+              <p className="text-xs">
+                {t("admin", "type")}: {t("deviceTypes", device.type)}
+              </p>
+              <p className="text-xs">
+                {t("admin", "status")}: {t("sidebar", device.status)}
+              </p>
+              <p className="text-xs">
+                {t("admin", "battery")}: {device.battery_level}%
+              </p>
+              {device.has_alert && (
+                <p className="text-xs font-semibold text-red-600">
+                  🚨 {device.alert_type ? alertLabel(device.alert_type) : ""}
+                  {device.alert_severity ? ` (${t("severity", device.alert_severity)})` : ""}
+                </p>
+              )}
+            </div>
+          </Popup>
+        </Marker>
+      ))}
     </>
   )
 }
@@ -153,13 +192,14 @@ function GisOverlays() {
   if (layers.length === 0) return null
 
   return (
-    <LayersControl position="topright" collapsed={false}>
+    // An always-open list would cover a small map (phones, the dashboard card).
+    <LayersControl position="topright" collapsed={map.getSize().x < 1000 || map.getSize().y < 500}>
       {layers.map((l) => {
         const isPoint = /point/i.test(l.geometry)
         // Administrative boundaries render as outlines only; area layers get fill.
         const isBoundary = /boundary/i.test(l.name)
         return (
-          <LayersControl.Overlay key={l.slug} name={`${l.name} (${l.count})`} checked>
+          <LayersControl.Overlay key={l.slug} name={`${escapeHtml(l.name)} (${Number(l.count)})`} checked>
             <GeoJSON
               data={l.data}
               style={() => ({
@@ -186,10 +226,10 @@ function GisOverlays() {
                 const rows = Object.entries(props)
                   .filter(([, v]) => v !== null && v !== "")
                   .slice(0, 12)
-                  .map(([k, v]) => `<div><b>${k}:</b> ${String(v)}</div>`)
+                  .map(([k, v]) => `<div><b>${escapeHtml(k)}:</b> ${escapeHtml(v)}</div>`)
                   .join("")
                 layer.bindPopup(
-                  `<div class="text-xs"><div class="font-semibold mb-1">${l.name}</div>${rows || "<i>no attributes</i>"}</div>`,
+                  `<div class="text-xs"><div class="font-semibold mb-1">${escapeHtml(l.name)}</div>${rows || "<i>no attributes</i>"}</div>`,
                 )
               }}
             />
@@ -198,34 +238,6 @@ function GisOverlays() {
       })}
     </LayersControl>
   )
-}
-
-function getIconUrl(type: string, status: string, hasAlert?: boolean, alertSeverity?: string | null): string {
-  const baseUrl = "https://cdn-icons-png.flaticon.com"
-
-  if (hasAlert) {
-    // The API reports alert severity as high/medium/low; "alarm"/"warning" are accepted too.
-    if (alertSeverity === "high" || alertSeverity === "alarm") {
-      return `${baseUrl}/128/2913/2913152.png` // Red alert icon
-    } else if (alertSeverity === "medium" || alertSeverity === "low" || alertSeverity === "warning") {
-      return `${baseUrl}/128/1995/1995489.png` // Yellow warning icon
-    }
-  }
-
-  if (status === "offline") {
-    return `${baseUrl}/128/4436/4436481.png`
-  }
-
-  switch (type) {
-    case "weather":
-      return `${baseUrl}/128/3209/3209037.png`
-    case "camera":
-      return `${baseUrl}/128/1019/1019714.png`
-    case "water_level":
-      return `${baseUrl}/128/2164/2164697.png`
-    default:
-      return `${baseUrl}/128/681/681494.png`
-  }
 }
 
 export function MapComponent({ devices }: { devices: Device[] }) {

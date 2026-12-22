@@ -1,20 +1,30 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Button } from "@/components/ui/button"
 import { DateRangePicker } from "@/components/reports/date-range-picker"
 import { AirQualityReport } from "@/components/reports/air-quality-report"
 import { WaterLevelReport } from "@/components/reports/water-level-report"
-import { subDays } from "date-fns"
+import { endOfDay, startOfDay, subDays } from "date-fns"
 import Link from "next/link"
 import { useTranslation } from "@/lib/use-translation"
+import { apiError, fetchArray } from "@/components/api-client"
+
+interface Device {
+  id: number
+  name: string
+  type: string
+}
 
 export default function ReportsPage() {
-  const [startDate, setStartDate] = useState(subDays(new Date(), 7))
-  const [endDate, setEndDate] = useState(new Date())
-  const [selectedDevice, setSelectedDevice] = useState("1")
+  const [startDate, setStartDate] = useState(() => startOfDay(subDays(new Date(), 7)))
+  const [endDate, setEndDate] = useState(() => endOfDay(new Date()))
+  const [tab, setTab] = useState("air-quality")
+  const [devices, setDevices] = useState<Device[] | null>(null)
+  const [devicesFailed, setDevicesFailed] = useState(false)
+  const [chosen, setChosen] = useState<Record<string, number>>({})
   const [cleanupResult, setCleanupResult] = useState<any>(null)
   const [runningCleanup, setRunningCleanup] = useState(false)
   const { t } = useTranslation()
@@ -24,31 +34,61 @@ export default function ReportsPage() {
     setEndDate(end)
   }
 
+  useEffect(() => {
+    ;(async () => {
+      const data = await fetchArray<Device>("/api/devices")
+      if (data) setDevices(data)
+      else setDevicesFailed(true)
+    })()
+  }, [])
+
+  // Each report tab lists only the devices that produce its readings.
+  const deviceType = tab === "water-level" ? "water_level" : "weather"
+  const stationsOf = (type: string) => devices?.filter((d) => d.type === type) ?? []
+  const selectedOf = (type: string) => {
+    const list = stationsOf(type)
+    return (list.find((d) => d.id === chosen[type]) ?? list[0])?.id ?? null
+  }
+  const airDevice = selectedOf("weather")
+  const waterDevice = selectedOf("water_level")
+
+  const noStation = (
+    <p className="text-center py-8 text-muted-foreground">
+      {devicesFailed
+        ? t("common", "loadFailed")
+        : devices
+          ? t("common", "noData")
+          : t("reports", "loadingData")}
+    </p>
+  )
+
   const handleRunCleanup = async () => {
+    if (!window.confirm(t("reports", "confirmCleanup"))) return
     setRunningCleanup(true)
     try {
       const response = await fetch("/api/data-retention/cleanup", { method: "POST" })
-      const result = await response.json().catch(() => ({}))
       if (response.status === 401 || response.status === 403) {
-        setCleanupResult({ error: "Cần đăng nhập bằng tài khoản quản trị (admin) để dọn dữ liệu." })
+        setCleanupResult({ error: t("reports", "cleanupForbidden") })
+      } else if (!response.ok) {
+        setCleanupResult({ error: await apiError(response, t("reports", "cleanupFailed")) })
       } else {
-        setCleanupResult(result)
+        setCleanupResult(await response.json())
       }
     } catch (error) {
       console.error("Error running cleanup:", error)
-      setCleanupResult({ error: "Failed to run cleanup" })
+      setCleanupResult({ error: t("reports", "cleanupFailed") })
     } finally {
       setRunningCleanup(false)
     }
   }
 
   return (
-    <div className="min-h-screen bg-background p-8">
+    <div className="min-h-screen bg-background p-4 md:p-8">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <div className="flex items-center justify-between mb-8">
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
           <div>
-            <h1 className="text-4xl font-bold text-foreground">{t("reports", "statisticalReports")}</h1>
+            <h1 className="text-2xl md:text-4xl font-bold text-foreground">{t("reports", "statisticalReports")}</h1>
             <p className="text-muted-foreground mt-2">{t("reports", "historicalDataAnalysis1YearRetention")}</p>
           </div>
           <Link href="/">
@@ -62,41 +102,52 @@ export default function ReportsPage() {
             <DateRangePicker onDateRangeChange={handleDateRangeChange} />
           </div>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg">{t("reports", "selectDevice")}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <select
-                value={selectedDevice}
-                onChange={(e) => setSelectedDevice(e.target.value)}
-                className="w-full px-3 py-2 border border-input rounded-lg"
-              >
-                <option value="1">{t("reports", "device1")}</option>
-                <option value="2">{t("reports", "device2")}</option>
-                <option value="3">{t("reports", "device3")}</option>
-                <option value="4">{t("reports", "device4")}</option>
-                <option value="5">{t("reports", "device5")}</option>
-                <option value="6">{t("reports", "device6")}</option>
-              </select>
-            </CardContent>
-          </Card>
+          {tab !== "retention" && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg">{t("reports", "selectDevice")}</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <select
+                  aria-label={t("reports", "selectDevice")}
+                  value={selectedOf(deviceType) ?? ""}
+                  onChange={(e) => setChosen({ ...chosen, [deviceType]: Number(e.target.value) })}
+                  className="w-full px-3 py-2 border border-input rounded-lg"
+                >
+                  {stationsOf(deviceType).length === 0 && <option value="">—</option>}
+                  {stationsOf(deviceType).map((device) => (
+                    <option key={device.id} value={device.id}>
+                      {device.name}
+                    </option>
+                  ))}
+                </select>
+              </CardContent>
+            </Card>
+          )}
         </div>
 
         {/* Reports */}
-        <Tabs defaultValue="air-quality" className="mb-8">
-          <TabsList className="grid w-full grid-cols-3">
-            <TabsTrigger value="air-quality">{t("reports", "airQuality")}</TabsTrigger>
-            <TabsTrigger value="water-level">{t("reports", "waterLevel")}</TabsTrigger>
-            <TabsTrigger value="retention">{t("reports", "dataRetention")}</TabsTrigger>
+        <Tabs value={tab} onValueChange={setTab} className="mb-8">
+          <TabsList className="grid w-full grid-cols-3 h-auto">
+            <TabsTrigger value="air-quality" className="whitespace-normal">{t("reports", "airQuality")}</TabsTrigger>
+            <TabsTrigger value="water-level" className="whitespace-normal">{t("reports", "waterLevel")}</TabsTrigger>
+            <TabsTrigger value="retention" className="whitespace-normal">{t("reports", "dataRetention")}</TabsTrigger>
           </TabsList>
 
           <TabsContent value="air-quality" className="mt-6">
-            <AirQualityReport deviceId={Number.parseInt(selectedDevice)} startDate={startDate} endDate={endDate} />
+            {airDevice === null ? (
+              noStation
+            ) : (
+              <AirQualityReport deviceId={airDevice} startDate={startDate} endDate={endDate} />
+            )}
           </TabsContent>
 
           <TabsContent value="water-level" className="mt-6">
-            <WaterLevelReport deviceId={Number.parseInt(selectedDevice)} startDate={startDate} endDate={endDate} />
+            {waterDevice === null ? (
+              noStation
+            ) : (
+              <WaterLevelReport deviceId={waterDevice} startDate={startDate} endDate={endDate} />
+            )}
           </TabsContent>
 
           <TabsContent value="retention" className="mt-6">
@@ -105,7 +156,7 @@ export default function ReportsPage() {
                 <CardTitle>{t("reports", "dataRetentionPolicy")}</CardTitle>
               </CardHeader>
               <CardContent className="space-y-6">
-                <div className="grid grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
                     <p className="text-sm text-muted-foreground">{t("reports", "detailedData")}</p>
                     <p className="text-2xl font-bold">{t("reports", "days30")}</p>
@@ -132,10 +183,18 @@ export default function ReportsPage() {
                       ) : (
                         <div className="space-y-2 text-sm">
                           <p className="font-semibold">{t("reports", "cleanupResults")}</p>
-                          <p>Environmental readings deleted: {cleanupResult.results?.environmental_readings_deleted}</p>
-                          <p>Water level readings deleted: {cleanupResult.results?.water_level_readings_deleted}</p>
-                          <p>Camera events deleted: {cleanupResult.results?.camera_events_deleted}</p>
-                          <p>Hourly aggregations deleted: {cleanupResult.results?.readings_hourly_deleted}</p>
+                          <p>
+                            {t("reports", "environmentalDeleted")}: {cleanupResult.results?.environmental_readings_deleted}
+                          </p>
+                          <p>
+                            {t("reports", "waterDeleted")}: {cleanupResult.results?.water_level_readings_deleted}
+                          </p>
+                          <p>
+                            {t("reports", "cameraDeleted")}: {cleanupResult.results?.camera_events_deleted}
+                          </p>
+                          <p>
+                            {t("reports", "hourlyDeleted")}: {cleanupResult.results?.readings_hourly_deleted}
+                          </p>
                         </div>
                       )}
                     </CardContent>

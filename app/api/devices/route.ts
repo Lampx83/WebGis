@@ -78,7 +78,7 @@ export async function GET() {
     }
 
     const sql = getDb()
-    const devices = await sql`SELECT * FROM devices ORDER BY updated_at DESC`
+    const devices = await sql`SELECT * FROM devices ORDER BY id`
     return Response.json(devices)
   } catch (error) {
     console.error("Error fetching devices:", error)

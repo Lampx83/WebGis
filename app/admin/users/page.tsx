@@ -4,6 +4,7 @@ import type React from "react"
 import { useEffect, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Trash2, Edit2, Plus, ShieldCheck } from "lucide-react"
+import { apiError } from "@/components/api-client"
 
 interface User {
   id: number
@@ -29,14 +30,20 @@ export default function UsersPage() {
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<number | null>(null)
   const [formData, setFormData] = useState({ ...emptyForm })
+  const [error, setError] = useState("")
 
   const fetchUsers = async () => {
     try {
       const res = await fetch("/api/users")
+      if (!res.ok) {
+        setError(await apiError(res, "Không tải được danh sách người dùng"))
+        return
+      }
       const data = await res.json()
-      if (res.ok && Array.isArray(data)) setUsers(data)
+      if (Array.isArray(data)) setUsers(data)
     } catch (e) {
       console.error("Failed to fetch users:", e)
+      setError("Không kết nối được máy chủ")
     } finally {
       setLoading(false)
     }
@@ -48,24 +55,16 @@ export default function UsersPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    setError("")
     try {
-      if (editingId) {
-        await fetch(`/api/users/${editingId}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(formData),
-        })
-      } else {
-        const res = await fetch("/api/users", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(formData),
-        })
-        if (!res.ok) {
-          const d = await res.json()
-          alert(d.error || "Lỗi tạo người dùng")
-          return
-        }
+      const res = await fetch(editingId ? `/api/users/${editingId}` : "/api/users", {
+        method: editingId ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(formData),
+      })
+      if (!res.ok) {
+        setError(await apiError(res, editingId ? "Lỗi cập nhật người dùng" : "Lỗi tạo người dùng"))
+        return
       }
       setShowForm(false)
       setEditingId(null)
@@ -73,6 +72,7 @@ export default function UsersPage() {
       fetchUsers()
     } catch (e) {
       console.error("Failed to save user:", e)
+      setError("Không kết nối được máy chủ")
     }
   }
 
@@ -85,23 +85,30 @@ export default function UsersPage() {
       role: u.role,
       is_active: u.is_active,
     })
+    setError("")
     setEditingId(u.id)
     setShowForm(true)
   }
 
   const handleDelete = async (id: number) => {
     if (!confirm("Xóa người dùng này?")) return
-    const res = await fetch(`/api/users/${id}`, { method: "DELETE" })
-    if (!res.ok) {
-      const d = await res.json()
-      alert(d.error || "Không xóa được")
+    setError("")
+    try {
+      const res = await fetch(`/api/users/${id}`, { method: "DELETE" })
+      if (!res.ok) {
+        setError(await apiError(res, "Không xóa được"))
+        return
+      }
+      fetchUsers()
+    } catch (e) {
+      console.error("Failed to delete user:", e)
+      setError("Không kết nối được máy chủ")
     }
-    fetchUsers()
   }
 
   return (
     <div className="space-y-8">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-3xl font-bold text-foreground flex items-center gap-2">
             <ShieldCheck className="h-7 w-7" /> Quản trị người dùng
@@ -112,6 +119,7 @@ export default function UsersPage() {
           onClick={() => {
             setEditingId(null)
             setFormData({ ...emptyForm })
+            setError("")
             setShowForm(true)
           }}
           className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 flex items-center gap-2"
@@ -120,6 +128,12 @@ export default function UsersPage() {
         </button>
       </div>
 
+      {error && (
+        <p role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
+        </p>
+      )}
+
       {showForm && (
         <Card>
           <CardHeader>
@@ -127,7 +141,7 @@ export default function UsersPage() {
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="text-sm font-medium">Tên đăng nhập</label>
                   <input

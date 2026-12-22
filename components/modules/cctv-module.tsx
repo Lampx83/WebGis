@@ -1,9 +1,11 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { AlertCircle, CheckCircle } from "lucide-react"
 import { useTranslation } from "@/lib/use-translation"
+import { fetchArray } from "../api-client"
+import { usePolling } from "../use-polling"
 
 interface Device {
   id: number
@@ -20,40 +22,37 @@ interface CameraEvent {
 }
 
 export function CCTVModule({ devices }: { devices: Device[] }) {
-  const [selectedDevice, setSelectedDevice] = useState<number | null>(devices[0]?.id || null)
-  const [events, setEvents] = useState<CameraEvent[]>([])
-  const [loading, setLoading] = useState(false)
+  const [chosenDevice, setSelectedDevice] = useState<number | null>(null)
+  const [loaded, setLoaded] = useState<{ deviceId: number; events: CameraEvent[] } | null>(null)
+  const [failed, setFailed] = useState(false)
   const { t } = useTranslation()
 
-  useEffect(() => {
-    if (!selectedDevice) return
+  const selectedDevice = devices.find((d) => d.id === chosenDevice)?.id ?? devices[0]?.id ?? null
 
-    const fetchEvents = async () => {
-      setLoading(true)
-      try {
-        const res = await fetch(`/api/devices/${selectedDevice}/events`)
-        const data = await res.json()
-        setEvents(Array.isArray(data) ? data : [])
-      } catch (error) {
-        console.error("Failed to fetch events:", error)
-        setEvents([])
-      } finally {
-        setLoading(false)
-      }
-    }
+  usePolling(
+    async (isCancelled) => {
+      if (selectedDevice === null) return
+      const data = await fetchArray<CameraEvent>(`/api/devices/${selectedDevice}/events`)
+      if (isCancelled()) return
+      if (data) setLoaded({ deviceId: selectedDevice, events: data })
+      setFailed(!data)
+    },
+    30000,
+    String(selectedDevice),
+  )
 
-    fetchEvents()
-  }, [selectedDevice])
+  const events = loaded && loaded.deviceId === selectedDevice ? loaded.events : []
+  const loading = selectedDevice !== null && loaded?.deviceId !== selectedDevice && !failed
 
   return (
-    <div className="p-8 space-y-6">
+    <div className="p-4 md:p-8 space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h3 className="text-xl font-bold">{t("modules", "cctvMonitoring")}</h3>
           <p className="text-sm text-muted-foreground">{t("modules", "realTimeCameraStatusEvents")}</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {devices.map((device) => (
             <button
               key={device.id}
@@ -69,6 +68,12 @@ export function CCTVModule({ devices }: { devices: Device[] }) {
           ))}
         </div>
       </div>
+
+      {failed && (
+        <p role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {t("common", "loadFailed")}
+        </p>
+      )}
 
       {/* Camera Status Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -86,7 +91,7 @@ export function CCTVModule({ devices }: { devices: Device[] }) {
             </CardHeader>
             <CardContent>
               <p className={`text-lg font-bold ${device.status === "online" ? "text-green-600" : "text-red-600"}`}>
-                {device.status.toUpperCase()}
+                {t("sidebar", device.status).toUpperCase()}
               </p>
               <p className="text-xs text-muted-foreground mt-2">
                 {device.status === "online" ? t("modules", "cameraIsRecording") : t("modules", "cameraIsOffline")}
@@ -122,7 +127,7 @@ export function CCTVModule({ devices }: { devices: Device[] }) {
             <div className="flex items-center justify-center py-8">{t("common", "loadingEllipsis")}</div>
           ) : events.length === 0 ? (
             <div className="flex items-center justify-center py-8 text-muted-foreground">
-              {t("modules", "noEventsRecordedCameraMonitoringClean")}
+              {failed ? "—" : t("modules", "noEventsRecordedCameraMonitoringClean")}
             </div>
           ) : (
             <div className="space-y-4">

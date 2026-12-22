@@ -1,9 +1,11 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts"
 import { useTranslation } from "@/lib/use-translation"
+import { fetchArray } from "../api-client"
+import { usePolling } from "../use-polling"
 
 interface Device {
   id: number
@@ -21,32 +23,30 @@ interface Reading {
 }
 
 export function AirQualityModule({ devices }: { devices: Device[] }) {
-  const [selectedDevice, setSelectedDevice] = useState<number | null>(devices[0]?.id || null)
-  const [readings, setReadings] = useState<Reading[]>([])
-  const [loading, setLoading] = useState(false)
+  const [chosenDevice, setSelectedDevice] = useState<number | null>(null)
+  // Readings are tagged with their device so a station never shows another station's data.
+  const [loaded, setLoaded] = useState<{ deviceId: number; readings: Reading[] } | null>(null)
+  const [failed, setFailed] = useState(false)
   const { t } = useTranslation()
 
-  useEffect(() => {
-    if (!selectedDevice) return
+  const selectedDevice = devices.find((d) => d.id === chosenDevice)?.id ?? devices[0]?.id ?? null
 
-    const fetchReadings = async () => {
-      setLoading(true)
-      try {
-        const res = await fetch(`/api/devices/${selectedDevice}/readings`)
-        const data = await res.json()
-        setReadings(res.ok && Array.isArray(data) ? data.reverse() : [])
-      } catch (error) {
-        console.error("Failed to fetch readings:", error)
-      } finally {
-        setLoading(false)
-      }
-    }
+  usePolling(
+    async (isCancelled) => {
+      if (selectedDevice === null) return
+      const data = await fetchArray<Reading>(`/api/devices/${selectedDevice}/readings`)
+      if (isCancelled()) return
+      if (data) setLoaded({ deviceId: selectedDevice, readings: data.reverse() })
+      setFailed(!data)
+    },
+    30000,
+    String(selectedDevice),
+  )
 
-    fetchReadings()
-  }, [selectedDevice])
-
-  const latestReading = readings[readings.length - 1] || {}
-  const getAQIColor = (aqi: number | null) => {
+  const readings = loaded && loaded.deviceId === selectedDevice ? loaded.readings : []
+  const loading = selectedDevice !== null && loaded?.deviceId !== selectedDevice && !failed
+  const latestReading: Partial<Reading> = readings[readings.length - 1] ?? {}
+  const getAQIColor = (aqi: number | null | undefined) => {
     if (!aqi) return "text-gray-500"
     if (aqi <= 50) return "text-green-600"
     if (aqi <= 100) return "text-yellow-600"
@@ -57,14 +57,14 @@ export function AirQualityModule({ devices }: { devices: Device[] }) {
   }
 
   return (
-    <div className="p-8 space-y-6">
+    <div className="p-4 md:p-8 space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h3 className="text-xl font-bold">{t("airQuality", "airQualityMonitoring")}</h3>
           <p className="text-sm text-muted-foreground">{t("airQuality", "realTimeAirQuality")}</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {devices.map((device) => (
             <button
               key={device.id}
@@ -81,6 +81,12 @@ export function AirQualityModule({ devices }: { devices: Device[] }) {
         </div>
       </div>
 
+      {failed && (
+        <p role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {t("common", "loadFailed")}
+        </p>
+      )}
+
       {/* Current Metrics */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
         <Card>
@@ -89,7 +95,7 @@ export function AirQualityModule({ devices }: { devices: Device[] }) {
           </CardHeader>
           <CardContent>
             <p className={`text-3xl font-bold ${getAQIColor(latestReading.air_quality_index)}`}>
-              {latestReading.air_quality_index || "-"}
+              {latestReading.air_quality_index ?? "-"}
             </p>
             <p className="text-xs text-muted-foreground mt-2">{t("airQuality", "airQualityIndex")}</p>
           </CardContent>

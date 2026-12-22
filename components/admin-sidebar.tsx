@@ -26,7 +26,7 @@ export function AdminSidebar() {
   }
 
   return (
-    <div className="w-64 border-r border-sidebar-border bg-secondary-foreground h-full flex flex-col">
+    <div className="w-64 border-r border-sidebar-border bg-secondary-foreground h-full flex flex-col overflow-y-auto">
       <div className="p-6 border-b border-sidebar-border">
         <h1 className="text-xl font-bold text-sidebar-primary">{t("sidebar", "adminPanel")}</h1>
       </div>
