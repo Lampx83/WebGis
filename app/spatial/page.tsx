@@ -13,6 +13,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   MapPin,
+  BarChart3,
+  X,
 } from "lucide-react"
 import {
   loadManifest,
@@ -43,6 +45,8 @@ export default function SpatialPage() {
   const [tab, setTab] = useState<Tab>("stats")
   const [flyKey, setFlyKey] = useState(0)
   const [panelsOpen, setPanelsOpen] = useState(true)
+  // Below the lg breakpoint the side panels are drawers, one at a time.
+  const [drawer, setDrawer] = useState<"layers" | "info" | null>(null)
 
   useEffect(() => {
     ;(async () => {
@@ -82,6 +86,7 @@ export default function SpatialPage() {
     setSelectedUid(uid)
     setTab("detail")
     setFlyKey((k) => k + 1)
+    setDrawer(null)
   }
 
   function handleExportGeoJSON() {
@@ -139,100 +144,131 @@ export default function SpatialPage() {
             <Download className="h-4 w-4" />
             <span className="hidden md:inline">CSV</span>
           </button>
-          <button onClick={() => setPanelsOpen((v) => !v)} className="p-2 rounded-md hover:bg-muted text-muted-foreground" title={panelsOpen ? "Ẩn bảng điều khiển" : "Hiện bảng điều khiển"}>
+          <button
+            onClick={() => setDrawer((d) => (d === "layers" ? null : "layers"))}
+            className="lg:hidden p-2 rounded-md hover:bg-muted text-muted-foreground"
+            title="Lớp bản đồ và tìm kiếm"
+            aria-label="Lớp bản đồ và tìm kiếm"
+            aria-expanded={drawer === "layers"}
+          >
+            <LayersIcon className="h-5 w-5" />
+          </button>
+          <button
+            onClick={() => setDrawer((d) => (d === "info" ? null : "info"))}
+            className="lg:hidden p-2 rounded-md hover:bg-muted text-muted-foreground"
+            title="Thống kê và chi tiết"
+            aria-label="Thống kê và chi tiết"
+            aria-expanded={drawer === "info"}
+          >
+            <BarChart3 className="h-5 w-5" />
+          </button>
+          <button onClick={() => setPanelsOpen((v) => !v)} className="hidden lg:block p-2 rounded-md hover:bg-muted text-muted-foreground" title={panelsOpen ? "Ẩn bảng điều khiển" : "Hiện bảng điều khiển"}>
             {panelsOpen ? <PanelLeftClose className="h-5 w-5" /> : <PanelLeftOpen className="h-5 w-5" />}
           </button>
         </div>
       </header>
 
-      <div className="flex-1 flex min-h-0">
+      <div className="flex-1 flex min-h-0 relative">
         {/* Left panel: layers + search + filter + list */}
-        {panelsOpen && (
-          <aside className="w-72 shrink-0 border-r border-border bg-card overflow-y-auto hidden lg:block">
-            <div className="p-3 space-y-4">
-              {/* Search */}
-              <div>
-                <div className="relative">
-                  <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                  <input
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Tìm theo tên khu…"
-                    className="w-full pl-8 pr-2 py-2 text-sm rounded-md border border-border bg-background outline-none focus:ring-2 focus:ring-primary/40"
-                  />
-                </div>
-              </div>
-
-              {/* Layers */}
-              <div>
-                <p className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5 mb-2">
-                  <LayersIcon className="h-3.5 w-3.5" /> LỚP BẢN ĐỒ
-                </p>
-                <div className="space-y-1.5">
-                  {data?.map((l) => (
-                    <label key={l.layer.slug} className="flex items-center gap-2 text-sm cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={visible[l.layer.slug] !== false}
-                        onChange={(e) => setVisible((v) => ({ ...v, [l.layer.slug]: e.target.checked }))}
-                      />
-                      <span className="inline-block h-3 w-3 rounded-sm" style={{ backgroundColor: l.layer.color }} />
-                      <span className="flex-1 truncate">{l.layer.name}</span>
-                      <span className="text-xs text-muted-foreground">{l.layer.count}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              {/* Area filter */}
-              <div>
-                <p className="text-xs font-semibold text-muted-foreground mb-1">
-                  LỌC DIỆN TÍCH ≥ {minAreaHa.toFixed(2)} ha
-                </p>
+        <aside
+          className={`${drawer === "layers" ? "block" : "hidden"} absolute inset-y-0 left-0 z-[1100] w-72 max-w-[85vw] shadow-xl lg:static lg:z-auto lg:shadow-none ${
+            panelsOpen ? "lg:block" : "lg:hidden"
+          } shrink-0 border-r border-border bg-card overflow-y-auto`}
+        >
+          <div className="p-3 space-y-4">
+            <button onClick={() => setDrawer(null)} className="lg:hidden flex items-center gap-1 ml-auto text-sm text-muted-foreground">
+              <X className="h-4 w-4" /> Đóng
+            </button>
+            {/* Search */}
+            <div>
+              <div className="relative">
+                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                 <input
-                  type="range"
-                  min={0}
-                  max={maxAreaHa}
-                  step={Math.max(0.01, maxAreaHa / 100)}
-                  value={minAreaHa}
-                  onChange={(e) => setMinAreaHa(Number(e.target.value))}
-                  className="w-full"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Tìm theo tên khu…"
+                  className="w-full pl-8 pr-2 py-2 text-sm rounded-md border border-border bg-background outline-none focus:ring-2 focus:ring-primary/40"
                 />
-                {minAreaHa > 0 && (
-                  <button onClick={() => setMinAreaHa(0)} className="text-xs text-primary underline mt-1">
-                    Bỏ lọc
-                  </button>
-                )}
-              </div>
-
-              {/* Feature list */}
-              <div>
-                <p className="text-xs font-semibold text-muted-foreground mb-2">
-                  ĐỐI TƯỢNG ({filteredList.length})
-                </p>
-                <div className="space-y-0.5">
-                  {filteredList.map((f) => (
-                    <button
-                      key={f.uid}
-                      onClick={() => selectFeature(f.uid)}
-                      className={`w-full text-left px-2 py-1.5 rounded-md text-sm flex items-center gap-2 transition-colors ${
-                        selectedUid === f.uid ? "bg-primary/10 ring-1 ring-primary/40" : "hover:bg-muted"
-                      }`}
-                    >
-                      <span className="inline-block h-2.5 w-2.5 rounded-sm shrink-0" style={{ backgroundColor: f.color }} />
-                      <span className="flex-1 truncate">{f.name}</span>
-                      <span className="text-xs text-muted-foreground shrink-0">{formatArea(f.area)}</span>
-                    </button>
-                  ))}
-                  {filteredList.length === 0 && <p className="text-xs text-muted-foreground py-2">Không có đối tượng phù hợp.</p>}
-                </div>
               </div>
             </div>
-          </aside>
-        )}
+
+            {/* Layers */}
+            <div>
+              <p className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5 mb-2">
+                <LayersIcon className="h-3.5 w-3.5" /> LỚP BẢN ĐỒ
+              </p>
+              <div className="space-y-1.5">
+                {data?.map((l) => (
+                  <label key={l.layer.slug} className="flex items-center gap-2 text-sm cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={visible[l.layer.slug] !== false}
+                      onChange={(e) => setVisible((v) => ({ ...v, [l.layer.slug]: e.target.checked }))}
+                    />
+                    <span className="inline-block h-3 w-3 rounded-sm" style={{ backgroundColor: l.layer.color }} />
+                    <span className="flex-1 truncate">{l.layer.name}</span>
+                    <span className="text-xs text-muted-foreground">{l.layer.count}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            {/* Area filter */}
+            <div>
+              <p className="text-xs font-semibold text-muted-foreground mb-1">
+                LỌC DIỆN TÍCH ≥ {minAreaHa.toFixed(2)} ha
+              </p>
+              <input
+                type="range"
+                min={0}
+                max={maxAreaHa}
+                step={Math.max(0.01, maxAreaHa / 100)}
+                value={minAreaHa}
+                onChange={(e) => setMinAreaHa(Number(e.target.value))}
+                className="w-full"
+              />
+              {minAreaHa > 0 && (
+                <button onClick={() => setMinAreaHa(0)} className="text-xs text-primary underline mt-1">
+                  Bỏ lọc
+                </button>
+              )}
+            </div>
+
+            {/* Feature list */}
+            <div>
+              <p className="text-xs font-semibold text-muted-foreground mb-2">
+                ĐỐI TƯỢNG ({filteredList.length})
+              </p>
+              <div className="space-y-0.5">
+                {filteredList.map((f) => (
+                  <button
+                    key={f.uid}
+                    onClick={() => selectFeature(f.uid)}
+                    className={`w-full text-left px-2 py-1.5 rounded-md text-sm flex items-center gap-2 transition-colors ${
+                      selectedUid === f.uid ? "bg-primary/10 ring-1 ring-primary/40" : "hover:bg-muted"
+                    }`}
+                  >
+                    <span className="inline-block h-2.5 w-2.5 rounded-sm shrink-0" style={{ backgroundColor: f.color }} />
+                    <span className="flex-1 truncate">{f.name}</span>
+                    <span className="text-xs text-muted-foreground shrink-0">{formatArea(f.area)}</span>
+                  </button>
+                ))}
+                {filteredList.length === 0 && <p className="text-xs text-muted-foreground py-2">Không có đối tượng phù hợp.</p>}
+              </div>
+            </div>
+          </div>
+        </aside>
 
         {/* Map */}
-        <main className="flex-1 min-w-0 relative">
+        <main className="flex-1 min-w-0 relative isolate">
+          {drawer === null && selected && (
+            <button
+              onClick={() => setDrawer("info")}
+              className="lg:hidden absolute bottom-6 left-1/2 -translate-x-1/2 z-[1000] max-w-[90%] truncate rounded-full border border-border bg-card px-4 py-2 text-sm shadow-lg"
+            >
+              Chi tiết: {selected.name}
+            </button>
+          )}
           {data ? (
             <SpatialMap
               layers={data}
@@ -250,107 +286,112 @@ export default function SpatialPage() {
         </main>
 
         {/* Right panel: tabs */}
-        {panelsOpen && (
-          <aside className="w-80 shrink-0 border-l border-border bg-card overflow-y-auto hidden lg:block">
-            <div className="flex border-b border-border sticky top-0 bg-card z-10">
-              {([
-                ["stats", "Thống kê"],
-                ["detail", "Chi tiết"],
-                ["table", "Bảng"],
-              ] as [Tab, string][]).map(([id, label]) => (
-                <button
-                  key={id}
-                  onClick={() => setTab(id)}
-                  className={`flex-1 py-2.5 text-sm font-medium transition-colors ${
-                    tab === id ? "text-primary border-b-2 border-primary" : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+        <aside
+          className={`${drawer === "info" ? "block" : "hidden"} absolute inset-y-0 right-0 z-[1100] w-80 max-w-[85vw] shadow-xl lg:static lg:z-auto lg:shadow-none ${
+            panelsOpen ? "lg:block" : "lg:hidden"
+          } shrink-0 border-l border-border bg-card overflow-y-auto`}
+        >
+          <div className="flex border-b border-border sticky top-0 bg-card z-10">
+            {([
+              ["stats", "Thống kê"],
+              ["detail", "Chi tiết"],
+              ["table", "Bảng"],
+            ] as [Tab, string][]).map(([id, label]) => (
+              <button
+                key={id}
+                onClick={() => setTab(id)}
+                className={`flex-1 py-2.5 text-sm font-medium transition-colors ${
+                  tab === id ? "text-primary border-b-2 border-primary" : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+            <button onClick={() => setDrawer(null)} className="lg:hidden px-3 text-muted-foreground" aria-label="Đóng">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
 
-            <div className="p-3">
-              {tab === "stats" && data && <SpatialStats layers={data} onSelect={selectFeature} />}
+          <div className="p-3">
+            {tab === "stats" && data && <SpatialStats layers={data} onSelect={selectFeature} />}
 
-              {tab === "detail" &&
-                (selected ? (
-                  <div className="space-y-3">
-                    <div className="flex items-center gap-2">
-                      <span className="inline-block h-3 w-3 rounded-sm" style={{ backgroundColor: selected.color }} />
-                      <h3 className="font-semibold">{selected.name}</h3>
+            {tab === "detail" &&
+              (selected ? (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    <span className="inline-block h-3 w-3 rounded-sm" style={{ backgroundColor: selected.color }} />
+                    <h3 className="font-semibold">{selected.name}</h3>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-sm">
+                    <div className="rounded-md border border-border p-2">
+                      <p className="text-xs text-muted-foreground">Lớp</p>
+                      <p className="font-medium">{selected.layerName}</p>
                     </div>
-                    <div className="grid grid-cols-2 gap-2 text-sm">
-                      <div className="rounded-md border border-border p-2">
-                        <p className="text-xs text-muted-foreground">Lớp</p>
-                        <p className="font-medium">{selected.layerName}</p>
-                      </div>
-                      <div className="rounded-md border border-border p-2">
-                        <p className="text-xs text-muted-foreground">Hình học</p>
-                        <p className="font-medium">{selected.geometryType}</p>
-                      </div>
-                      <div className="rounded-md border border-border p-2">
-                        <p className="text-xs text-muted-foreground">Diện tích</p>
-                        <p className="font-medium">{formatArea(selected.area)}</p>
-                      </div>
-                      <div className="rounded-md border border-border p-2">
-                        <p className="text-xs text-muted-foreground">Chu vi</p>
-                        <p className="font-medium">{selected.perimeter != null ? `${selected.perimeter.toFixed(0)} m` : "—"}</p>
-                      </div>
+                    <div className="rounded-md border border-border p-2">
+                      <p className="text-xs text-muted-foreground">Hình học</p>
+                      <p className="font-medium">{selected.geometryType}</p>
                     </div>
-                    <div>
-                      <p className="text-xs font-semibold text-muted-foreground mb-1">THUỘC TÍNH</p>
-                      <table className="w-full text-xs">
-                        <tbody>
-                          {Object.entries(selected.properties)
-                            .filter(([k, v]) => !k.startsWith("__") && v !== null && String(v).trim() !== "")
-                            .map(([k, v]) => (
-                              <tr key={k} className="border-b border-border/60">
-                                <td className="py-1 pr-2 text-muted-foreground align-top">{k}</td>
-                                <td className="py-1 font-medium break-words">{String(v)}</td>
-                              </tr>
-                            ))}
-                        </tbody>
-                      </table>
+                    <div className="rounded-md border border-border p-2">
+                      <p className="text-xs text-muted-foreground">Diện tích</p>
+                      <p className="font-medium">{formatArea(selected.area)}</p>
+                    </div>
+                    <div className="rounded-md border border-border p-2">
+                      <p className="text-xs text-muted-foreground">Chu vi</p>
+                      <p className="font-medium">{selected.perimeter != null ? `${selected.perimeter.toFixed(0)} m` : "—"}</p>
                     </div>
                   </div>
-                ) : (
-                  <div className="text-sm text-muted-foreground flex items-center gap-2 py-6">
-                    <MapPin className="h-4 w-4" /> Bấm một đối tượng trên bản đồ hoặc trong danh sách để xem chi tiết.
+                  <div>
+                    <p className="text-xs font-semibold text-muted-foreground mb-1">THUỘC TÍNH</p>
+                    <table className="w-full text-xs">
+                      <tbody>
+                        {Object.entries(selected.properties)
+                          .filter(([k, v]) => !k.startsWith("__") && v !== null && String(v).trim() !== "")
+                          .map(([k, v]) => (
+                            <tr key={k} className="border-b border-border/60">
+                              <td className="py-1 pr-2 text-muted-foreground align-top">{k}</td>
+                              <td className="py-1 font-medium break-words">{String(v)}</td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
                   </div>
-                ))}
-
-              {tab === "table" && (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs">
-                    <thead>
-                      <tr className="text-left text-muted-foreground border-b border-border">
-                        <th className="py-1.5 pr-2">Tên</th>
-                        <th className="py-1.5 pr-2">Lớp</th>
-                        <th className="py-1.5 text-right">Diện tích</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredList.map((f) => (
-                        <tr
-                          key={f.uid}
-                          onClick={() => selectFeature(f.uid)}
-                          className={`cursor-pointer border-b border-border/60 hover:bg-muted ${
-                            selectedUid === f.uid ? "bg-primary/10" : ""
-                          }`}
-                        >
-                          <td className="py-1.5 pr-2">{f.name}</td>
-                          <td className="py-1.5 pr-2 text-muted-foreground">{f.layerName}</td>
-                          <td className="py-1.5 text-right whitespace-nowrap">{formatArea(f.area)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
                 </div>
-              )}
-            </div>
-          </aside>
-        )}
+              ) : (
+                <div className="text-sm text-muted-foreground flex items-center gap-2 py-6">
+                  <MapPin className="h-4 w-4" /> Bấm một đối tượng trên bản đồ hoặc trong danh sách để xem chi tiết.
+                </div>
+              ))}
+
+            {tab === "table" && (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="text-left text-muted-foreground border-b border-border">
+                      <th className="py-1.5 pr-2">Tên</th>
+                      <th className="py-1.5 pr-2">Lớp</th>
+                      <th className="py-1.5 text-right">Diện tích</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredList.map((f) => (
+                      <tr
+                        key={f.uid}
+                        onClick={() => selectFeature(f.uid)}
+                        className={`cursor-pointer border-b border-border/60 hover:bg-muted ${
+                          selectedUid === f.uid ? "bg-primary/10" : ""
+                        }`}
+                      >
+                        <td className="py-1.5 pr-2">{f.name}</td>
+                        <td className="py-1.5 pr-2 text-muted-foreground">{f.layerName}</td>
+                        <td className="py-1.5 text-right whitespace-nowrap">{formatArea(f.area)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </aside>
       </div>
     </div>
   )

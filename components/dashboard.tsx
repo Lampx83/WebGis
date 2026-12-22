@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import dynamic from "next/dynamic"
 import "leaflet/dist/leaflet.css"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -16,6 +16,10 @@ import { useTranslation } from "@/lib/use-translation"
 import Link from "next/link"
 import { EnvironmentalAnomalyDetector } from "./modules/environmental-anomaly-detector"
 import { MaritimeSecurityMonitor } from "./modules/maritime-security-monitor"
+import { fetchArray, fetchJson } from "./api-client"
+import { moduleKey, moduleLabel } from "./module-names"
+import { parameterLabel } from "./parameters"
+import { usePolling } from "./use-polling"
 
 const MapComponent = dynamic(() => import("./map-component").then((mod) => ({ default: mod.MapComponent })), {
   ssr: false,
@@ -33,6 +37,7 @@ interface Device {
   battery_level: number
   last_signal_time: string
   has_alert?: boolean
+  alert_type?: string
   alert_severity?: string
 }
 
@@ -53,13 +58,17 @@ interface MonitoringStatus {
 }
 
 export function Dashboard() {
-  const [devices, setDevices] = useState<Device[]>([])
+  // null until the first successful load, so a failed fetch never reads as "0 devices".
+  const [devices, setDevices] = useState<Device[] | null>(null)
   const [monitoringStatus, setMonitoringStatus] = useState<MonitoringStatus | null>(null)
   const [selectedModule, setSelectedModule] = useState<string>("overview")
   const [loading, setLoading] = useState(true)
   const [alertDevices, setAlertDevices] = useState<Device[]>([])
   const [detections, setDetections] = useState<any[]>([])
-  const { t } = useTranslation()
+  const [fetchFailed, setFetchFailed] = useState(false)
+  const [detectionsFailed, setDetectionsFailed] = useState(false)
+  const [lastSuccess, setLastSuccess] = useState<Date | null>(null)
+  const { t, language } = useTranslation()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [mapLarge, setMapLarge] = useState(false)
   const [mapFullscreen, setMapFullscreen] = useState(false)
@@ -74,62 +83,81 @@ export function Dashboard() {
     return () => window.removeEventListener("keydown", onKey)
   }, [mapFullscreen])
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const [devicesRes, statusRes, alertsRes] = await Promise.all([
-          fetch("/api/devices"),
-          fetch("/api/monitoring-status"),
-          fetch("/api/devices/with-alerts"),
-        ])
+  // Refresh every 30 seconds. A failed request keeps the last known data.
+  usePolling(async (isCancelled) => {
+    const [devicesData, statusData, alertsData] = await Promise.all([
+      fetchArray<Device>("/api/devices"),
+      fetchJson("/api/monitoring-status"),
+      fetchArray<Device>("/api/devices/with-alerts"),
+    ])
+    if (isCancelled()) return
 
-        // An error response ({ error }) must not replace good state with garbage:
-        // keep the last known data and let the next poll retry.
-        const [devicesData, statusData, alertsData] = await Promise.all(
-          [devicesRes, statusRes, alertsRes].map((r) => (r.ok ? r.json() : null)),
-        )
+    const statusOk = Boolean(statusData?.summary)
+    if (devicesData) setDevices(devicesData)
+    if (statusOk) setMonitoringStatus(statusData)
+    if (alertsData) setAlertDevices(alertsData.filter((d) => d.has_alert))
 
-        if (Array.isArray(devicesData)) setDevices(devicesData)
-        if (statusData?.summary) setMonitoringStatus(statusData)
-        if (Array.isArray(alertsData)) setAlertDevices(alertsData.filter((d: Device) => d.has_alert))
-      } catch (error) {
-        console.error("Failed to fetch data:", error)
-      } finally {
-        setLoading(false)
-      }
-    }
+    const ok = Boolean(devicesData && statusOk && alertsData)
+    setFetchFailed(!ok)
+    if (ok) setLastSuccess(new Date())
+    setLoading(false)
+  }, 30000)
 
-    fetchData()
-    const interval = setInterval(fetchData, 30000) // Refresh every 30 seconds
+  usePolling(async (isCancelled) => {
+    const data = await fetchArray<any>("/api/security/detections?limit=10")
+    if (isCancelled()) return
+    if (data) setDetections(data)
+    setDetectionsFailed(!data)
+  }, 15000)
 
-    return () => clearInterval(interval)
-  }, [])
+  // The map marks alerting devices with the data of /api/devices/with-alerts.
+  const mapDevices = useMemo(() => {
+    const alerts = new Map(alertDevices.map((d) => [d.id, d]))
+    return (devices ?? []).map((device) => {
+      const alert = alerts.get(device.id)
+      return alert
+        ? { ...device, has_alert: true, alert_type: alert.alert_type, alert_severity: alert.alert_severity }
+        : device
+    })
+  }, [devices, alertDevices])
 
-  useEffect(() => {
-    const fetchSecurityData = async () => {
-      try {
-        const res = await fetch("/api/security/detections?limit=10")
-        const data = await res.json()
-        setDetections(Array.isArray(data) ? data : [])
-      } catch (error) {
-        console.error("Failed to fetch detections:", error)
-      }
-    }
+  const deviceList = devices ?? []
+  const sensorDevices = devices?.filter((d) => d.type === "weather" || d.type === "water_level") ?? null
+  const summary = monitoringStatus?.summary
+  const lastSuccessText = lastSuccess ? lastSuccess.toLocaleTimeString(language === "vi" ? "vi-VN" : "en-GB") : "—"
 
-    fetchSecurityData()
-    const interval = setInterval(fetchSecurityData, 15000)
-    return () => clearInterval(interval)
-  }, [])
+  const selectModule = (name: string) => {
+    setSelectedModule(name === "overview" ? name : moduleKey(name))
+    setSidebarOpen(false)
+  }
+
+  const alertLabel = (type: string) =>
+    type.startsWith("threshold:") ? parameterLabel(type.slice("threshold:".length), t) : type.replace(/_/g, " ")
 
   if (loading) {
     return (
       <div className="flex items-center justify-center h-screen bg-background">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto"></div>
-          <p className="mt-4 text-foreground">Loading...</p>
+          <p className="mt-4 text-foreground">{t("common", "loading")}</p>
         </div>
       </div>
     )
+  }
+
+  const moduleView = () => {
+    switch (selectedModule) {
+      case "air_quality":
+        return <AirQualityModule devices={deviceList.filter((d) => d.type === "weather")} />
+      case "cctv":
+        return <CCTVModule devices={deviceList.filter((d) => d.type === "camera")} />
+      case "water_level":
+        return <WaterLevelModule devices={deviceList.filter((d) => d.type === "water_level")} />
+      case "maritime_security":
+        return <MaritimeSecurityMonitor devices={deviceList.filter((d) => d.type === "camera")} />
+      default:
+        return <p className="p-8 text-muted-foreground">{t("common", "noData")}</p>
+    }
   }
 
   return (
@@ -142,16 +170,16 @@ export function Dashboard() {
             </h2>
             <button
               onClick={() => setMapFullscreen(false)}
-              title="Thoát toàn màn hình (ESC)"
-              aria-label="Thoát toàn màn hình"
+              title={t("dashboard", "exitFullscreen")}
+              aria-label={t("dashboard", "exitFullscreen")}
               className="flex items-center gap-2 px-3 py-1.5 rounded-md hover:bg-muted transition-colors text-sm text-muted-foreground hover:text-foreground"
             >
               <Minimize2 className="h-4 w-4" />
-              <span className="hidden sm:inline">Thoát (ESC)</span>
+              <span className="hidden sm:inline">{t("dashboard", "exitFullscreen")}</span>
             </button>
           </div>
           <div className="flex-1">
-            <MapComponent devices={devices} />
+            <MapComponent devices={mapDevices} />
           </div>
         </div>
       )}
@@ -170,6 +198,13 @@ export function Dashboard() {
             <h1 className="text-2xl font-bold text-sidebar-primary">{t("common", "webgis")}</h1>
             <p className="text-sm mt-1 text-card">{t("common", "smartPortMonitor")}</p>
           </div>
+          <button
+            onClick={() => setSidebarOpen(false)}
+            className="md:hidden p-2 rounded-lg text-sidebar-primary"
+            aria-label={t("dashboard", "closeMenu")}
+          >
+            <X className="h-6 w-6" />
+          </button>
         </div>
 
         <div className="p-6 space-y-6 bg-chart-2">
@@ -183,7 +218,7 @@ export function Dashboard() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <EnvironmentalAnomalyDetector devices={devices.filter((d) => d.type === "weather")} />
+              <EnvironmentalAnomalyDetector devices={sensorDevices} />
             </CardContent>
           </Card>
 
@@ -198,7 +233,10 @@ export function Dashboard() {
                 {alertDevices.map((device) => (
                   <div key={device.id} className="text-xs bg-red-900/40 p-2 rounded border border-red-700/50">
                     <p className="font-semibold text-red-300">{device.name}</p>
-                    <p className="text-red-400">{device.alert_severity?.toUpperCase()}</p>
+                    <p className="text-red-400">
+                      {device.alert_severity ? t("severity", device.alert_severity).toUpperCase() : ""}
+                      {device.alert_type ? ` · ${alertLabel(device.alert_type)}` : ""}
+                    </p>
                   </div>
                 ))}
               </div>
@@ -209,8 +247,13 @@ export function Dashboard() {
           <MonitoringModules
             monitoringStatus={monitoringStatus}
             selectedModule={selectedModule}
-            onSelectModule={setSelectedModule}
+            onSelectModule={selectModule}
           />
+          {detectionsFailed && (
+            <p role="alert" className="text-xs rounded-lg border border-red-300 bg-red-50 text-red-700 p-2">
+              {t("security", "loadFailed")}
+            </p>
+          )}
           {detections.length > 0 && (
             <Card className="bg-red-900/20 border-red-700">
               <CardHeader className="pb-3">
@@ -221,8 +264,10 @@ export function Dashboard() {
               <CardContent className="text-xs space-y-1 max-h-32 overflow-y-auto">
                 {detections.slice(0, 3).map((d) => (
                   <div key={d.id} className="bg-red-900/40 p-1.5 rounded border border-red-700/50">
-                    <p className="text-red-300 font-semibold">{d.detection_type.replace(/_/g, " ")}</p>
-                    <p className="text-red-400">{d.confidence_score.toFixed(0)}% confidence</p>
+                    <p className="text-red-300 font-semibold">{t("security", d.detection_type)}</p>
+                    <p className="text-red-400">
+                      {Number(d.confidence_score).toFixed(0)}% {t("security", "confidence")}
+                    </p>
                   </div>
                 ))}
               </CardContent>
@@ -231,7 +276,7 @@ export function Dashboard() {
 
           <Link href="/spatial">
             <button className="w-full px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors font-semibold mb-3">
-              🗺️ Không gian GIS
+              🗺️ {t("dashboard", "gisSpace")}
             </button>
           </Link>
           <Link href="/reports">
@@ -249,11 +294,12 @@ export function Dashboard() {
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col overflow-hidden w-full">
-        <div className="bg-card border-b border-border px-4 md:px-8 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-4">
+        <div className="bg-card border-b border-border px-4 md:px-8 py-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-4 min-w-0">
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}
               className="md:hidden p-2 hover:bg-background rounded-lg transition-colors"
+              aria-label={t("dashboard", "openMenu")}
             >
               {sidebarOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
             </button>
@@ -261,7 +307,7 @@ export function Dashboard() {
               <h2 className="text-lg md:text-2xl font-bold text-card-foreground">
                 {selectedModule === "overview"
                   ? t("dashboard", "portMonitoringSystem")
-                  : selectedModule.replace(/_/g, " ").toUpperCase()}
+                  : moduleLabel(selectedModule, t)}
               </h2>
               <p className="text-xs md:text-sm text-muted-foreground hidden sm:block">
                 {t("dashboard", "realTimeMonitoring")}
@@ -269,12 +315,27 @@ export function Dashboard() {
             </div>
           </div>
           <div className="flex items-center gap-2 md:gap-6">
-            <p className="text-xs md:text-sm text-muted-foreground hidden sm:block">
-              {t("common", "lastUpdated")}: {new Date().toLocaleTimeString()}
+            {selectedModule !== "overview" && (
+              <button
+                onClick={() => selectModule("overview")}
+                className="px-3 py-1.5 rounded-md border border-border text-sm hover:bg-muted"
+              >
+                {t("dashboard", "overview")}
+              </button>
+            )}
+            <p className="text-xs md:text-sm text-muted-foreground">
+              {t("common", "lastUpdated")}: {lastSuccessText}
             </p>
             <LanguageSwitcher />
           </div>
         </div>
+
+        {fetchFailed && (
+          <p role="alert" className="border-b border-red-300 bg-red-50 text-red-700 text-sm px-4 md:px-8 py-2">
+            {t("dashboard", devices || monitoringStatus ? "staleData" : "loadFailed")}{" "}
+            {lastSuccess && `${t("common", "lastUpdated")}: ${lastSuccessText}`}
+          </p>
+        )}
 
         <div className="flex-1 overflow-auto">
           {selectedModule === "overview" ? (
@@ -286,25 +347,25 @@ export function Dashboard() {
                   <div className="flex items-center gap-1">
                     <Link
                       href="/spatial"
-                      title="Mở trang Không gian GIS"
-                      aria-label="Mở trang Không gian GIS"
+                      title={t("dashboard", "openGisPage")}
+                      aria-label={t("dashboard", "openGisPage")}
                       className="flex items-center gap-1.5 px-2 py-2 rounded-md hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
                     >
                       <MapIcon className="h-4 w-4" />
-                      <span className="hidden md:inline text-sm">Trang GIS</span>
+                      <span className="hidden md:inline text-sm">{t("dashboard", "gisPage")}</span>
                     </Link>
                     <button
                       onClick={() => setMapLarge((v) => !v)}
-                      title={mapLarge ? "Thu nhỏ" : "Phóng to"}
-                      aria-label={mapLarge ? "Thu nhỏ bản đồ" : "Phóng to bản đồ"}
+                      title={t("dashboard", mapLarge ? "shrinkMap" : "enlargeMap")}
+                      aria-label={t("dashboard", mapLarge ? "shrinkMap" : "enlargeMap")}
                       className="p-2 rounded-md hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
                     >
                       {mapLarge ? <Shrink className="h-4 w-4" /> : <Expand className="h-4 w-4" />}
                     </button>
                     <button
                       onClick={() => setMapFullscreen(true)}
-                      title="Toàn màn hình"
-                      aria-label="Bản đồ toàn màn hình"
+                      title={t("dashboard", "fullscreen")}
+                      aria-label={t("dashboard", "fullscreen")}
                       className="p-2 rounded-md hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
                     >
                       <Maximize2 className="h-4 w-4" />
@@ -313,7 +374,7 @@ export function Dashboard() {
                 </CardHeader>
                 <CardContent className="h-[calc(100%-3.5rem)] p-0">
                   <div className="h-full rounded-lg overflow-hidden">
-                    {!mapFullscreen && <MapComponent devices={devices} />}
+                    {!mapFullscreen && <MapComponent devices={mapDevices} />}
                   </div>
                 </CardContent>
               </Card>
@@ -323,10 +384,10 @@ export function Dashboard() {
                   <Card
                     key={module.name}
                     className="cursor-pointer hover:shadow-lg transition-shadow"
-                    onClick={() => setSelectedModule(module.name)}
+                    onClick={() => selectModule(module.name)}
                   >
                     <CardHeader>
-                      <CardTitle className="text-lg capitalize">{module.name.replace(/_/g, " ")}</CardTitle>
+                      <CardTitle className="text-lg capitalize">{moduleLabel(module.name, t)}</CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-4">
                       <div className="grid grid-cols-3 gap-4 text-center">
@@ -363,43 +424,37 @@ export function Dashboard() {
                       <div className="flex justify-center mb-2">
                         <CheckCircle className="h-8 w-8 text-green-600" />
                       </div>
-                      <p className="text-2xl font-bold">{monitoringStatus?.summary.normal_count}</p>
+                      <p className="text-2xl font-bold">{summary?.normal_count ?? "—"}</p>
                       <p className="text-sm text-muted-foreground">{t("sidebar", "normal")}</p>
                     </div>
                     <div className="text-center">
                       <div className="flex justify-center mb-2">
                         <AlertTriangle className="h-8 w-8 text-yellow-600" />
                       </div>
-                      <p className="text-2xl font-bold">{monitoringStatus?.summary.warning_count}</p>
+                      <p className="text-2xl font-bold">{summary?.warning_count ?? "—"}</p>
                       <p className="text-sm text-muted-foreground">{t("dashboard", "warnings")}</p>
                     </div>
                     <div className="text-center">
                       <div className="flex justify-center mb-2">
                         <AlertCircle className="h-8 w-8 text-red-600" />
                       </div>
-                      <p className="text-2xl font-bold">{monitoringStatus?.summary.alarm_count}</p>
+                      <p className="text-2xl font-bold">{summary?.alarm_count ?? "—"}</p>
                       <p className="text-sm text-muted-foreground">{t("dashboard", "alarms")}</p>
                     </div>
                     <div className="text-center">
                       <div className="flex justify-center mb-2">
                         <Wifi className="h-8 w-8 text-primary" />
                       </div>
-                      <p className="text-2xl font-bold">{monitoringStatus?.summary.total_devices}</p>
+                      <p className="text-2xl font-bold">{summary?.total_devices ?? "—"}</p>
                       <p className="text-sm text-muted-foreground">{t("dashboard", "totalDevices")}</p>
                     </div>
                   </div>
                 </CardContent>
               </Card>
             </div>
-          ) : selectedModule === "Air pollution detection" ? (
-            <AirQualityModule devices={devices.filter((d) => d.type === "weather")} />
-          ) : selectedModule === "CCTV Monitoring" ? (
-            <CCTVModule devices={devices.filter((d) => d.type === "camera")} />
-          ) : selectedModule === "Water Level Monitoring" ? (
-            <WaterLevelModule devices={devices.filter((d) => d.type === "water_level")} />
-          ) : selectedModule === "Maritime Security" ? (
-            <MaritimeSecurityMonitor devices={devices.filter((d) => d.type === "camera")} />
-          ) : null}
+          ) : (
+            moduleView()
+          )}
         </div>
       </div>
     </div>

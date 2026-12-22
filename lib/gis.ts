@@ -126,6 +126,17 @@ export function formatNumber(n: number | null, unit = ""): string {
   return `${n.toLocaleString("vi-VN", { maximumFractionDigits: 2 })}${unit ? " " + unit : ""}`
 }
 
+/** Escape a value for Leaflet APIs that take HTML strings (popups, tooltips, layer control labels). */
+export function escapeHtml(value: unknown): string {
+  const entities: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }
+  return String(value).replace(/[&<>"']/g, (c) => entities[c])
+}
+
+function csvField(value: unknown): string {
+  const s = value === null || value === undefined ? "" : String(value)
+  return `"${s.replace(/"/g, '""')}"`
+}
+
 export function exportGeoJSON(name: string, geojson: any) {
   downloadBlob(`${name}.geojson`, JSON.stringify(geojson, null, 2), "application/geo+json")
 }
@@ -141,16 +152,8 @@ export function exportCSV(name: string, features: GisFeatureInfo[]) {
     }, new Set<string>()),
   )
   const header = ["layer", "name", ...keys]
-  const rows = features.map((f) => [
-    f.layerName,
-    f.name,
-    ...keys.map((k) => {
-      const v = f.properties[k]
-      const s = v === null || v === undefined ? "" : String(v)
-      return `"${s.replace(/"/g, '""')}"`
-    }),
-  ])
-  const csv = [header.join(","), ...rows.map((r) => r.join(","))].join("\n")
+  const rows = features.map((f) => [f.layerName, f.name, ...keys.map((k) => f.properties[k])])
+  const csv = [header, ...rows].map((r) => r.map(csvField).join(",")).join("\n")
   downloadBlob(`${name}.csv`, "﻿" + csv, "text/csv;charset=utf-8")
 }
 

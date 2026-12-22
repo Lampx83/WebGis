@@ -3,28 +3,36 @@
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { subDays, format } from "date-fns"
+import { endOfDay, format, isValid, parse, startOfDay, subDays } from "date-fns"
 import { useTranslation } from "@/lib/use-translation"
 
 interface DateRangePickerProps {
   onDateRangeChange: (startDate: Date, endDate: Date) => void
 }
 
+const toInput = (date: Date) => format(date, "yyyy-MM-dd")
+const fromInput = (value: string) => parse(value, "yyyy-MM-dd", new Date())
+
 export function DateRangePicker({ onDateRangeChange }: DateRangePickerProps) {
-  const [startDate, setStartDate] = useState(subDays(new Date(), 7))
-  const [endDate, setEndDate] = useState(new Date())
+  // Raw input strings: a date field is legitimately empty or half-typed while being edited.
+  const [start, setStart] = useState(() => toInput(subDays(new Date(), 7)))
+  const [end, setEnd] = useState(() => toInput(new Date()))
   const { t } = useTranslation()
 
+  const startDate = fromInput(start)
+  const endDate = fromInput(end)
+  const valid = isValid(startDate) && isValid(endDate) && startDate.getFullYear() >= 1900 && startDate <= endDate
+
   const handlePreset = (days: number) => {
-    const end = new Date()
-    const start = subDays(end, days)
-    setStartDate(start)
-    setEndDate(end)
-    onDateRangeChange(start, end)
+    const now = new Date()
+    const from = subDays(now, days)
+    setStart(toInput(from))
+    setEnd(toInput(now))
+    onDateRangeChange(startOfDay(from), endOfDay(now))
   }
 
   const handleApply = () => {
-    onDateRangeChange(startDate, endDate)
+    if (valid) onDateRangeChange(startOfDay(startDate), endOfDay(endDate))
   }
 
   return (
@@ -48,28 +56,36 @@ export function DateRangePicker({ onDateRangeChange }: DateRangePickerProps) {
           </Button>
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="text-sm font-medium">{t("reports", "startDate")}</label>
+            <label htmlFor="report-start" className="text-sm font-medium">
+              {t("reports", "startDate")}
+            </label>
             <input
+              id="report-start"
               type="date"
-              value={format(startDate, "yyyy-MM-dd")}
-              onChange={(e) => setStartDate(new Date(e.target.value))}
+              value={start}
+              onChange={(e) => setStart(e.target.value)}
               className="w-full px-3 py-2 border border-input rounded-lg"
             />
           </div>
           <div>
-            <label className="text-sm font-medium">{t("reports", "endDate")}</label>
+            <label htmlFor="report-end" className="text-sm font-medium">
+              {t("reports", "endDate")}
+            </label>
             <input
+              id="report-end"
               type="date"
-              value={format(endDate, "yyyy-MM-dd")}
-              onChange={(e) => setEndDate(new Date(e.target.value))}
+              value={end}
+              onChange={(e) => setEnd(e.target.value)}
               className="w-full px-3 py-2 border border-input rounded-lg"
             />
           </div>
         </div>
 
-        <Button onClick={handleApply} className="w-full">
+        {!valid && <p className="text-sm text-red-600">{t("reports", "invalidRange")}</p>}
+
+        <Button onClick={handleApply} disabled={!valid} className="w-full">
           {t("reports", "apply")}
         </Button>
       </CardContent>

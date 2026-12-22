@@ -8,6 +8,18 @@ import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { MapPin, LogIn } from "lucide-react"
 
+/** Only follow `?from=` when it is a path on this site (no open redirect, no javascript: URL). */
+function safeRedirectTarget(from: string | null): string {
+  if (!from?.startsWith("/")) return "/admin"
+  try {
+    // The URL parser normalises "//host", "/\\host" and embedded tabs, so compare the resolved origin.
+    const url = new URL(from, window.location.origin)
+    return url.origin === window.location.origin ? url.href : "/admin"
+  } catch {
+    return "/admin"
+  }
+}
+
 export default function LoginPage() {
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
@@ -30,7 +42,7 @@ export default function LoginPage() {
         return
       }
       const params = new URLSearchParams(window.location.search)
-      window.location.href = params.get("from") || "/admin"
+      window.location.href = safeRedirectTarget(params.get("from"))
     } catch {
       setError("Không kết nối được máy chủ")
     } finally {

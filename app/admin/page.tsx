@@ -4,14 +4,12 @@ import { useEffect, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { useTranslation } from "@/lib/use-translation"
 import { BarChart3, Database, AlertCircle, TrendingUp, Activity, AlertTriangle, CheckCircle2 } from "lucide-react"
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts"
+import { fetchArray, fetchJson } from "@/components/api-client"
 
 interface AdminStats {
   total_api_calls: number
   error_rate: number
   avg_response_time: number
-  active_devices: number
-  data_logs_24h: number
 }
 
 interface Device {
@@ -33,82 +31,40 @@ interface IoTLog {
 }
 
 export default function AdminDashboard() {
+  // null = not loaded (or failed): shown as "—", never as zero.
   const [stats, setStats] = useState<AdminStats | null>(null)
-  const [devices, setDevices] = useState<Device[]>([])
-  const [logs, setLogs] = useState<IoTLog[]>([])
+  const [devices, setDevices] = useState<Device[] | null>(null)
+  const [logs, setLogs] = useState<IoTLog[] | null>(null)
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
   const { t } = useTranslation()
 
   useEffect(() => {
-    const fetchAllData = async () => {
-      try {
-        // Fetch API analytics
-        try {
-          const apiResponse = await fetch("/api/analytics/api-usage?days=1")
-          if (apiResponse.ok) {
-            const apiData = await apiResponse.json()
-            setStats(
-              (prev) =>
-                ({
-                  ...prev,
-                  total_api_calls: apiData?.total_calls || 0,
-                  error_rate:
-                    apiData?.total_calls > 0
-                      ? Number.parseFloat(((apiData.error_count / apiData.total_calls) * 100).toFixed(2))
-                      : 0,
-                  avg_response_time: apiData?.avg_response_time || 0,
-                }) as AdminStats,
-            )
-          }
-        } catch (error) {
-          console.error("[v0] Error fetching API analytics:", error)
-        }
+    ;(async () => {
+      const [apiData, devicesData, logsData] = await Promise.all([
+        fetchJson("/api/analytics/api-usage?days=1"),
+        fetchArray<Device>("/api/devices"),
+        fetchJson("/api/logging/iot?limit=5"),
+      ])
 
-        // Fetch devices
-        try {
-          const devicesResponse = await fetch("/api/devices")
-          if (devicesResponse.ok) {
-            const devicesData = await devicesResponse.json()
-            setDevices(Array.isArray(devicesData) ? devicesData.slice(0, 5) : [])
-          }
-        } catch (error) {
-          console.error("[v0] Error fetching devices:", error)
-          setDevices([])
-        }
-
-        // Fetch IoT logs
-        try {
-          const logsResponse = await fetch("/api/logging/iot?limit=5")
-          if (logsResponse.ok) {
-            const logsData = await logsResponse.json()
-            setLogs(Array.isArray(logsData?.logs) ? logsData.logs : [])
-          }
-        } catch (error) {
-          console.error("[v0] Error fetching logs:", error)
-          setLogs([])
-        }
-      } catch (error) {
-        console.error("[v0] Failed to fetch dashboard data:", error)
-      } finally {
-        setLoading(false)
+      if (apiData) {
+        const total = Number(apiData.total_calls) || 0
+        setStats({
+          total_api_calls: total,
+          error_rate: total > 0 ? Number(((apiData.error_count / total) * 100).toFixed(2)) : 0,
+          avg_response_time: Number(apiData.avg_response_time) || 0,
+        })
       }
-    }
-
-    fetchAllData()
+      if (devicesData) setDevices(devicesData)
+      if (Array.isArray(logsData?.logs)) setLogs(logsData.logs)
+      setFailed(!apiData || !devicesData || !Array.isArray(logsData?.logs))
+      setLoading(false)
+    })()
   }, [])
 
-  const deviceStats = {
-    online: devices.filter((d) => d.status === "online").length,
-    offline: devices.filter((d) => d.status === "offline").length,
-    error: devices.filter((d) => d.status === "error").length,
-  }
-
-  // Generate mock trend data
-  const trendData = Array.from({ length: 12 }, (_, i) => ({
-    time: `${i}:00`,
-    calls: Math.floor(Math.random() * 500) + 100,
-    errors: Math.floor(Math.random() * 50),
-  }))
+  const countStatus = (status: Device["status"]) =>
+    devices ? devices.filter((d) => d.status === status).length : "—"
+  const deviceName = (id: number) => devices?.find((d) => d.id === id)?.name ?? `#${id}`
 
   return (
     <div className="space-y-8">
@@ -117,14 +73,20 @@ export default function AdminDashboard() {
         <p className="text-muted-foreground mt-2">{t("admin", "systemOverviewMetrics")}</p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+      {failed && (
+        <p role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {t("common", "loadFailed")}
+        </p>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">{t("admin", "totalApiCalls24h")}</CardTitle>
             <BarChart3 className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{(stats?.total_api_calls || 0).toLocaleString()}</div>
+            <div className="text-2xl font-bold">{stats?.total_api_calls ? stats.total_api_calls.toLocaleString() : "—"}</div>
             <p className="text-xs text-muted-foreground">{t("admin", "apiRequestsProcessed")}</p>
           </CardContent>
         </Card>
@@ -135,7 +97,7 @@ export default function AdminDashboard() {
             <AlertCircle className="h-4 w-4 text-red-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-red-600">{stats?.error_rate || 0}%</div>
+            <div className="text-2xl font-bold text-red-600">{stats?.total_api_calls ? `${stats.error_rate}%` : "—"}</div>
             <p className="text-xs text-muted-foreground">{t("admin", "last24Hours")}</p>
           </CardContent>
         </Card>
@@ -146,7 +108,7 @@ export default function AdminDashboard() {
             <TrendingUp className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{stats?.avg_response_time || 0}ms</div>
+            <div className="text-2xl font-bold">{stats?.total_api_calls ? `${stats.avg_response_time}ms` : "—"}</div>
             <p className="text-xs text-muted-foreground">{t("admin", "apiPerformance")}</p>
           </CardContent>
         </Card>
@@ -157,21 +119,11 @@ export default function AdminDashboard() {
             <Activity className="h-4 w-4 text-green-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-green-600">{deviceStats.online}</div>
+            <div className="text-2xl font-bold text-green-600">{countStatus("online")}</div>
             <p className="text-xs text-muted-foreground">{t("admin", "onlineDevices")}</p>
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">{t("admin", "dataLogs24h")}</CardTitle>
-            <Database className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{(stats?.data_logs_24h || 0).toLocaleString()}</div>
-            <p className="text-xs text-muted-foreground">{t("admin", "iotDataLogged")}</p>
-          </CardContent>
-        </Card>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -185,21 +137,21 @@ export default function AdminDashboard() {
                 <CheckCircle2 className="h-5 w-5 text-green-500" />
                 <span className="text-sm font-medium">{t("admin", "online")}</span>
               </div>
-              <span className="text-lg font-bold text-green-600">{deviceStats.online}</span>
+              <span className="text-lg font-bold text-green-600">{countStatus("online")}</span>
             </div>
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <div className="flex items-center gap-2">
                 <AlertTriangle className="h-5 w-5 text-yellow-500" />
                 <span className="text-sm font-medium">{t("admin", "offline")}</span>
               </div>
-              <span className="text-lg font-bold text-yellow-600">{deviceStats.offline}</span>
+              <span className="text-lg font-bold text-yellow-600">{countStatus("offline")}</span>
             </div>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <AlertCircle className="h-5 w-5 text-red-500" />
                 <span className="text-sm font-medium">{t("admin", "error")}</span>
               </div>
-              <span className="text-lg font-bold text-red-600">{deviceStats.error}</span>
+              <span className="text-lg font-bold text-red-600">{countStatus("error")}</span>
             </div>
           </CardContent>
         </Card>
@@ -210,13 +162,15 @@ export default function AdminDashboard() {
           </CardHeader>
           <CardContent>
             <div className="space-y-3 max-h-64 overflow-y-auto">
-              {logs.length === 0 ? (
-                <p className="text-sm text-muted-foreground text-center py-4">{t("admin", "noLogsFound")}</p>
+              {!logs?.length ? (
+                <p className="text-sm text-muted-foreground text-center py-4">
+                  {loading ? t("common", "loadingEllipsis") : logs ? t("admin", "noLogsFound") : "—"}
+                </p>
               ) : (
                 logs.map((log) => (
                   <div key={log.id} className="p-3 bg-muted/50 rounded-lg border border-border/50">
                     <div className="flex items-center justify-between">
-                      <div className="text-sm font-medium">Device {log.device_id}</div>
+                      <div className="text-sm font-medium">{deviceName(log.device_id)}</div>
                       <span className="text-xs text-muted-foreground">
                         {new Date(log.created_at).toLocaleTimeString()}
                       </span>
@@ -229,24 +183,6 @@ export default function AdminDashboard() {
           </CardContent>
         </Card>
       </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">{t("admin", "apiPerformanceTrend")}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ResponsiveContainer width="100%" height={300}>
-            <LineChart data={trendData}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="time" />
-              <YAxis />
-              <Tooltip />
-              <Line type="monotone" dataKey="calls" stroke="#3b82f6" strokeWidth={2} name={t("admin", "totalCalls")} />
-              <Line type="monotone" dataKey="errors" stroke="#ef4444" strokeWidth={2} name={t("admin", "errors")} />
-            </LineChart>
-          </ResponsiveContainer>
-        </CardContent>
-      </Card>
 
       <Card>
         <CardHeader>
@@ -265,17 +201,17 @@ export default function AdminDashboard() {
                 </tr>
               </thead>
               <tbody>
-                {devices.length === 0 ? (
+                {!devices?.length ? (
                   <tr>
                     <td colSpan={5} className="py-4 px-4 text-center text-muted-foreground">
-                      {t("common", "loadingEllipsis")}
+                      {loading ? t("common", "loadingEllipsis") : devices ? t("admin", "noDevices") : "—"}
                     </td>
                   </tr>
                 ) : (
-                  devices.map((device) => (
+                  devices.slice(0, 5).map((device) => (
                     <tr key={device.id} className="border-b border-border hover:bg-muted/50">
                       <td className="py-3 px-4">{device.name}</td>
-                      <td className="py-3 px-4 text-xs">{device.type}</td>
+                      <td className="py-3 px-4 text-xs">{t("deviceTypes", device.type)}</td>
                       <td className="py-3 px-4">
                         <span
                           className={`px-2 py-1 rounded text-xs font-medium ${
@@ -286,11 +222,13 @@ export default function AdminDashboard() {
                                 : "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-200"
                           }`}
                         >
-                          {device.status}
+                          {t("sidebar", device.status)}
                         </span>
                       </td>
                       <td className="py-3 px-4">{device.battery_level}%</td>
-                      <td className="py-3 px-4 text-xs">{new Date(device.last_signal_time).toLocaleString()}</td>
+                      <td className="py-3 px-4 text-xs">
+                        {device.last_signal_time ? new Date(device.last_signal_time).toLocaleString() : "—"}
+                      </td>
                     </tr>
                   ))
                 )}

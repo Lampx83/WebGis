@@ -1,10 +1,12 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts"
 import { AlertCircle, CheckCircle, AlertTriangle } from "lucide-react"
 import { useTranslation } from "@/lib/use-translation"
+import { fetchArray } from "../api-client"
+import { usePolling } from "../use-polling"
 
 interface Device {
   id: number
@@ -21,31 +23,38 @@ interface Reading {
 }
 
 export function WaterLevelModule({ devices }: { devices: Device[] }) {
-  const [selectedDevice, setSelectedDevice] = useState<number | null>(devices[0]?.id || null)
-  const [readings, setReadings] = useState<Reading[]>([])
-  const [loading, setLoading] = useState(false)
+  const [chosenDevice, setSelectedDevice] = useState<number | null>(null)
+  // Ascending readings per station; the table needs every station, not only the selected one.
+  const [byDevice, setByDevice] = useState<Record<number, Reading[]>>({})
+  const [failed, setFailed] = useState(false)
   const { t } = useTranslation()
 
-  useEffect(() => {
-    if (!selectedDevice) return
+  const selectedDevice = devices.find((d) => d.id === chosenDevice)?.id ?? devices[0]?.id ?? null
+  const deviceKey = devices.map((d) => d.id).join(",")
 
-    const fetchReadings = async () => {
-      setLoading(true)
-      try {
-        const res = await fetch(`/api/devices/${selectedDevice}/readings`)
-        const data = await res.json()
-        setReadings(res.ok && Array.isArray(data) ? data.reverse() : [])
-      } catch (error) {
-        console.error("Failed to fetch readings:", error)
-      } finally {
-        setLoading(false)
-      }
-    }
+  usePolling(
+    async (isCancelled) => {
+      const ids = deviceKey ? deviceKey.split(",").map(Number) : []
+      const results = await Promise.all(
+        ids.map(async (id) => [id, await fetchArray<Reading>(`/api/devices/${id}/readings`)] as const),
+      )
+      if (isCancelled()) return
+      setByDevice((previous) => {
+        const next = { ...previous }
+        for (const [id, data] of results) if (data) next[id] = data.reverse()
+        return next
+      })
+      setFailed(results.some(([, data]) => !data))
+    },
+    30000,
+    deviceKey,
+  )
 
-    fetchReadings()
-  }, [selectedDevice])
+  const readings = (selectedDevice !== null && byDevice[selectedDevice]) || []
+  const loading = selectedDevice !== null && !byDevice[selectedDevice] && !failed
+  const latestReading: Partial<Reading> = readings[readings.length - 1] ?? {}
 
-  const latestReading = readings[readings.length - 1] || {}
+  const statusLabel = (status: string | undefined) => (status ? t("waterStatus", status) : "-")
   const getStatusColor = (status: string | undefined) => {
     switch (status) {
       case "normal":
@@ -73,14 +82,14 @@ export function WaterLevelModule({ devices }: { devices: Device[] }) {
   }
 
   return (
-    <div className="p-8 space-y-6">
+    <div className="p-4 md:p-8 space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h3 className="text-xl font-bold">{t("modules", "waterLevelMonitoring")}</h3>
           <p className="text-sm text-muted-foreground">{t("modules", "realTimeWaterLevelReadings")}</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {devices.map((device) => (
             <button
               key={device.id}
@@ -96,6 +105,12 @@ export function WaterLevelModule({ devices }: { devices: Device[] }) {
           ))}
         </div>
       </div>
+
+      {failed && (
+        <p role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {t("common", "loadFailed")}
+        </p>
+      )}
 
       {/* Current Metrics */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -128,7 +143,7 @@ export function WaterLevelModule({ devices }: { devices: Device[] }) {
           </CardHeader>
           <CardContent>
             <p className={`text-2xl font-bold capitalize ${getStatusColor(latestReading.status)}`}>
-              {latestReading.status || "-"}
+              {statusLabel(latestReading.status)}
             </p>
             <p className="text-xs text-muted-foreground mt-2">{t("modules", "systemStatus")}</p>
           </CardContent>
@@ -153,11 +168,8 @@ export function WaterLevelModule({ devices }: { devices: Device[] }) {
               </thead>
               <tbody>
                 {devices.map((device) => {
-                  const deviceLatestReading = readings.find(
-                    (r) =>
-                      new Date(r.created_at).getTime() ===
-                      Math.max(...readings.map((rr) => new Date(rr.created_at).getTime())),
-                  )
+                  const deviceReadings = byDevice[device.id]
+                  const deviceLatestReading = deviceReadings?.[deviceReadings.length - 1]
                   return (
                     <tr key={device.id} className="border-b border-border">
                       <td className="py-3 px-4">{device.name}</td>
@@ -169,14 +181,16 @@ export function WaterLevelModule({ devices }: { devices: Device[] }) {
                               ? "bg-green-100 text-green-700"
                               : deviceLatestReading?.status === "warning"
                                 ? "bg-yellow-100 text-yellow-700"
-                                : "bg-red-100 text-red-700"
+                                : deviceLatestReading?.status === "alert"
+                                  ? "bg-red-100 text-red-700"
+                                  : "bg-gray-100 text-gray-600"
                           }`}
                         >
-                          {deviceLatestReading?.status || "-"}
+                          {statusLabel(deviceLatestReading?.status)}
                         </span>
                       </td>
                       <td className="py-3 px-4 text-muted-foreground text-xs">
-                        {deviceLatestReading ? new Date(deviceLatestReading.created_at).toLocaleTimeString() : "-"}
+                        {deviceLatestReading ? new Date(deviceLatestReading.created_at).toLocaleString() : "-"}
                       </td>
                     </tr>
                   )
@@ -211,11 +225,11 @@ export function WaterLevelModule({ devices }: { devices: Device[] }) {
                   formatter={(value: number) => value?.toFixed(3) || "-"}
                 />
                 <Legend />
-                <Area type="monotone" dataKey="water_level" name="Water Level" fill="#0ea5e9" stroke="#0284c7" />
+                <Area type="monotone" dataKey="water_level" name={t("environmentalMonitor", "waterLevel")} fill="#0ea5e9" stroke="#0284c7" />
                 <Area
                   type="monotone"
                   dataKey="predicted_value"
-                  name="Predicted"
+                  name={t("modules", "predictedValue")}
                   fill="#8b5cf6"
                   stroke="#7c3aed"
                   fillOpacity={0.3}

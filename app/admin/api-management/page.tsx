@@ -4,13 +4,10 @@ import { useEffect, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { useTranslation } from "@/lib/use-translation"
 import {
-  LineChart,
-  Line,
   BarChart,
   Bar,
   CartesianGrid,
   Tooltip,
-  Legend,
   ResponsiveContainer,
   XAxis,
   YAxis,
@@ -30,7 +27,6 @@ interface ApiStats {
   success_count: number
   avg_response_time: number
   endpoints: Endpoint[]
-  hourly_data?: Array<{ hour: string; calls: number; errors: number }>
 }
 
 const EMPTY_STATS: ApiStats = {
@@ -39,7 +35,6 @@ const EMPTY_STATS: ApiStats = {
   success_count: 0,
   avg_response_time: 0,
   endpoints: [],
-  hourly_data: [],
 }
 
 export default function ApiManagementPage() {
@@ -75,12 +70,14 @@ export default function ApiManagementPage() {
   }, [days])
 
   const pct = (n: number) => (stats.total_calls > 0 ? ((n / stats.total_calls) * 100).toFixed(1) : "0.0")
+  // Nothing inside the app records API calls, so an empty result means "not measured", not "idle".
+  const noData = !!error || stats.total_calls === 0
   const successRate = pct(stats.success_count)
   const errorRate = pct(stats.error_count)
 
   return (
     <div className="space-y-8">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-3xl font-bold text-foreground">{t("admin", "apiManagement")}</h2>
           <p className="text-muted-foreground mt-2">{t("admin", "monitorAnalyzeApiUsagePerf")}</p>
@@ -103,13 +100,13 @@ export default function ApiManagementPage() {
       )}
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">{t("admin", "totalCalls")}</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{stats.total_calls.toLocaleString()}</div>
+            <div className="text-2xl font-bold">{noData ? "—" : stats.total_calls.toLocaleString()}</div>
             <p className="text-xs text-muted-foreground mt-1">API requests</p>
           </CardContent>
         </Card>
@@ -119,8 +116,8 @@ export default function ApiManagementPage() {
             <CardTitle className="text-sm font-medium text-muted-foreground">{t("admin", "successRate")}</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-green-600">{successRate}%</div>
-            <p className="text-xs text-muted-foreground mt-1">{stats.success_count.toLocaleString()} successful</p>
+            <div className="text-2xl font-bold text-green-600">{noData ? "—" : `${successRate}%`}</div>
+            <p className="text-xs text-muted-foreground mt-1">{noData ? "—" : stats.success_count.toLocaleString()} successful</p>
           </CardContent>
         </Card>
 
@@ -129,8 +126,8 @@ export default function ApiManagementPage() {
             <CardTitle className="text-sm font-medium text-muted-foreground">{t("admin", "errorRate")}</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-red-600">{errorRate}%</div>
-            <p className="text-xs text-muted-foreground mt-1">{stats.error_count} errors</p>
+            <div className="text-2xl font-bold text-red-600">{noData ? "—" : `${errorRate}%`}</div>
+            <p className="text-xs text-muted-foreground mt-1">{noData ? "—" : stats.error_count} errors</p>
           </CardContent>
         </Card>
 
@@ -139,43 +136,14 @@ export default function ApiManagementPage() {
             <CardTitle className="text-sm font-medium text-muted-foreground">{t("admin", "avgResponse")}</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{stats.avg_response_time}ms</div>
+            <div className="text-2xl font-bold">{noData ? "—" : `${stats.avg_response_time}ms`}</div>
             <p className="text-xs text-muted-foreground mt-1">Average response</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Uptime</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-blue-600">99.1%</div>
-            <p className="text-xs text-muted-foreground mt-1">Service status</p>
           </CardContent>
         </Card>
       </div>
 
       {/* Charts */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card>
-          <CardHeader>
-            <CardTitle>Hourly API Calls & Errors</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ResponsiveContainer width="100%" height={300}>
-              <LineChart data={stats.hourly_data || []}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="hour" />
-                <YAxis />
-                <Tooltip />
-                <Legend />
-                <Line type="monotone" dataKey="calls" stroke="#3b82f6" name="API Calls" />
-                <Line type="monotone" dataKey="errors" stroke="#ef4444" name="Errors" />
-              </LineChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
-
+      <div>
         <Card>
           <CardHeader>
             <CardTitle>Endpoint Call Distribution</CardTitle>

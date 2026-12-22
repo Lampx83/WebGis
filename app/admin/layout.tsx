@@ -18,6 +18,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       )}
 
       <div
+        onClick={(e) => {
+          // Close the mobile drawer once a navigation link is chosen.
+          if ((e.target as HTMLElement).closest("a")) setSidebarOpen(false)
+        }}
         className={`fixed md:static inset-y-0 left-0 z-40 w-64 transition-transform duration-200 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
         }`}
@@ -26,7 +30,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       </div>
 
       <div className="flex-1 flex flex-col overflow-hidden w-full">
-        <div className="bg-card border-b border-border px-4 md:px-8 py-4 flex items-center justify-between">
+        <div className="bg-card border-b border-border px-4 md:px-8 py-4 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-4">
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}

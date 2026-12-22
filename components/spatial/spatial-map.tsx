@@ -1,9 +1,9 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import L from "leaflet"
 import { MapContainer, TileLayer, GeoJSON, Polyline, CircleMarker, useMap, useMapEvents } from "react-leaflet"
-import type { GisFeatureInfo, GisLayerMeta } from "@/lib/gis"
+import { escapeHtml, type GisFeatureInfo, type GisLayerMeta } from "@/lib/gis"
 
 export interface LayerData {
   layer: GisLayerMeta
@@ -179,6 +179,11 @@ function MeasureTool({ active }: { active: boolean }) {
 
 export function SpatialMap({ layers, visible, selectedUid, onSelect, areaRange, searchTerm, measure, flyKey }: Props) {
   const search = searchTerm.trim().toLowerCase()
+  // Layer click handlers are bound once per mount, so they read the measure flag through a ref.
+  const measureRef = useRef(measure)
+  useEffect(() => {
+    measureRef.current = measure
+  }, [measure])
 
   return (
     <MapContainer center={[20.7, 106.93]} zoom={11} doubleClickZoom={false} style={{ height: "100%", width: "100%" }}>
@@ -248,8 +253,11 @@ export function SpatialMap({ layers, visible, selectedUid, onSelect, areaRange, 
                 const idx = Number(uid?.split(":")[1])
                 const info = ld.features[idx]
                 const caveat = estimated ? " ⚠️ Vị trí ước tính, chưa kiểm chứng — xem chi tiết khi chọn đối tượng" : ""
-                lyr.bindTooltip((info?.name ?? ld.layer.name) + caveat, { sticky: true })
-                lyr.on("click", () => onSelect(uid))
+                lyr.bindTooltip(escapeHtml(info?.name ?? ld.layer.name) + caveat, { sticky: true })
+                lyr.on("click", () => {
+                  // While measuring, a click on a feature only adds a measure point.
+                  if (!measureRef.current) onSelect(uid)
+                })
               }}
             />
           )

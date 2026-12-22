@@ -6,6 +6,7 @@ import { useEffect, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { useTranslation } from "@/lib/use-translation"
 import { Trash2, Edit2, Plus } from "lucide-react"
+import { apiError } from "@/components/api-client"
 
 interface Device {
   id: number
@@ -19,12 +20,17 @@ interface Device {
   battery_level: number
 }
 
+const emptyForm = { device_id: "", name: "", type: "weather", latitude: "", longitude: "", battery_level: "" }
+
 export default function DevicesPage() {
   const [devices, setDevices] = useState<Device[]>([])
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<number | null>(null)
-  const [formData, setFormData] = useState({ name: "", type: "weather", latitude: 0, longitude: 0 })
+  const [formData, setFormData] = useState({ ...emptyForm })
+  const [formError, setFormError] = useState("")
+  const [pageError, setPageError] = useState("")
+  const [saving, setSaving] = useState(false)
   const { t } = useTranslation()
 
   useEffect(() => {
@@ -34,10 +40,15 @@ export default function DevicesPage() {
   const fetchDevices = async () => {
     try {
       const response = await fetch("/api/devices")
+      if (!response.ok) {
+        setPageError(await apiError(response, t("common", "loadFailed")))
+        return
+      }
       const data = await response.json()
-      if (response.ok && Array.isArray(data)) setDevices(data)
+      if (Array.isArray(data)) setDevices(data)
     } catch (error) {
       console.error("Failed to fetch devices:", error)
+      setPageError(t("common", "serverUnreachable"))
     } finally {
       setLoading(false)
     }
@@ -45,42 +56,82 @@ export default function DevicesPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    setFormError("")
+    setSaving(true)
+    const fields = {
+      name: formData.name.trim(),
+      type: formData.type,
+      latitude: Number(formData.latitude),
+      longitude: Number(formData.longitude),
+    }
     try {
-      if (editingId) {
-        await fetch(`/api/devices/${editingId}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(formData),
-        })
+      const response = await fetch(editingId ? `/api/devices/${editingId}` : "/api/devices", {
+        method: editingId ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          editingId
+            ? fields
+            : {
+                ...fields,
+                device_id: formData.device_id.trim(),
+                ...(formData.battery_level !== "" ? { battery_level: Number(formData.battery_level) } : {}),
+              },
+        ),
+      })
+      if (!response.ok) {
+        setFormError(await apiError(response, t("admin", "saveFailed")))
+        return
       }
-      fetchDevices()
       setShowForm(false)
       setEditingId(null)
-      setFormData({ name: "", type: "weather", latitude: 0, longitude: 0 })
+      setFormData({ ...emptyForm })
+      setPageError("")
+      fetchDevices()
     } catch (error) {
       console.error("Failed to save device:", error)
+      setFormError(t("common", "serverUnreachable"))
+    } finally {
+      setSaving(false)
     }
   }
 
-  const handleDelete = async (id: number) => {
-    if (!confirm(t("admin", "confirmDelete") || "Are you sure?")) return
+  const handleDelete = async (device: Device) => {
+    if (!confirm(`${device.name} (${device.device_id})\n\n${t("admin", "confirmDelete")}`)) return
+    setPageError("")
     try {
-      await fetch(`/api/devices/${id}`, { method: "DELETE" })
+      const response = await fetch(`/api/devices/${device.id}`, { method: "DELETE" })
+      if (!response.ok) {
+        setPageError(await apiError(response, t("admin", "deleteFailed")))
+        return
+      }
+      if (editingId === device.id) {
+        setShowForm(false)
+        setEditingId(null)
+      }
       fetchDevices()
     } catch (error) {
       console.error("Failed to delete device:", error)
+      setPageError(t("common", "serverUnreachable"))
     }
   }
 
   const handleEdit = (device: Device) => {
-    setFormData({ name: device.name, type: device.type, latitude: device.latitude, longitude: device.longitude })
+    setFormData({
+      ...emptyForm,
+      device_id: device.device_id,
+      name: device.name,
+      type: device.type,
+      latitude: String(device.latitude),
+      longitude: String(device.longitude),
+    })
+    setFormError("")
     setEditingId(device.id)
     setShowForm(true)
   }
 
   return (
     <div className="space-y-8">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-3xl font-bold text-foreground">{t("admin", "deviceManagement")}</h2>
           <p className="text-muted-foreground mt-2">{t("admin", "manageIotDevices")}</p>
@@ -88,7 +139,8 @@ export default function DevicesPage() {
         <button
           onClick={() => {
             setEditingId(null)
-            setFormData({ name: "", type: "weather", latitude: 0, longitude: 0 })
+            setFormData({ ...emptyForm })
+            setFormError("")
             setShowForm(true)
           }}
           className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 flex items-center gap-2"
@@ -98,6 +150,12 @@ export default function DevicesPage() {
         </button>
       </div>
 
+      {pageError && (
+        <p role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {pageError}
+        </p>
+      )}
+
       {showForm && (
         <Card>
           <CardHeader>
@@ -105,6 +163,23 @@ export default function DevicesPage() {
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
+              {formError && (
+                <p role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">
+                  {formError}
+                </p>
+              )}
+              <div>
+                <label className="text-sm font-medium">{t("admin", "deviceId")}</label>
+                <input
+                  type="text"
+                  value={formData.device_id}
+                  onChange={(e) => setFormData({ ...formData, device_id: e.target.value })}
+                  className="w-full mt-1 px-3 py-2 border border-input rounded-lg bg-background disabled:opacity-60"
+                  placeholder="WEATHER_003"
+                  required
+                  disabled={!!editingId}
+                />
+              </div>
               <div>
                 <label className="text-sm font-medium">{t("admin", "deviceName")}</label>
                 <input
@@ -119,7 +194,7 @@ export default function DevicesPage() {
                 <label className="text-sm font-medium">{t("admin", "deviceType")}</label>
                 <select
                   value={formData.type}
-                  onChange={(e) => setFormData({ ...formData, type: e.target.value as any })}
+                  onChange={(e) => setFormData({ ...formData, type: e.target.value })}
                   className="w-full mt-1 px-3 py-2 border border-input rounded-lg bg-background"
                 >
                   <option value="weather">{t("admin", "weatherStation")}</option>
@@ -132,9 +207,9 @@ export default function DevicesPage() {
                   <label className="text-sm font-medium">{t("admin", "latitude")}</label>
                   <input
                     type="number"
-                    step="0.0001"
+                    step="any"
                     value={formData.latitude}
-                    onChange={(e) => setFormData({ ...formData, latitude: Number.parseFloat(e.target.value) })}
+                    onChange={(e) => setFormData({ ...formData, latitude: e.target.value })}
                     className="w-full mt-1 px-3 py-2 border border-input rounded-lg bg-background"
                     required
                   />
@@ -143,16 +218,34 @@ export default function DevicesPage() {
                   <label className="text-sm font-medium">{t("admin", "longitude")}</label>
                   <input
                     type="number"
-                    step="0.0001"
+                    step="any"
                     value={formData.longitude}
-                    onChange={(e) => setFormData({ ...formData, longitude: Number.parseFloat(e.target.value) })}
+                    onChange={(e) => setFormData({ ...formData, longitude: e.target.value })}
                     className="w-full mt-1 px-3 py-2 border border-input rounded-lg bg-background"
                     required
                   />
                 </div>
               </div>
+              {!editingId && (
+                <div>
+                  <label className="text-sm font-medium">{t("admin", "battery")} (%)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={formData.battery_level}
+                    onChange={(e) => setFormData({ ...formData, battery_level: e.target.value })}
+                    className="w-full mt-1 px-3 py-2 border border-input rounded-lg bg-background"
+                  />
+                </div>
+              )}
               <div className="flex gap-2">
-                <button type="submit" className="px-4 py-2 bg-primary text-primary-foreground rounded-lg">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="px-4 py-2 bg-primary text-primary-foreground rounded-lg disabled:opacity-60"
+                >
                   {t("admin", "save")}
                 </button>
                 <button
@@ -206,7 +299,7 @@ export default function DevicesPage() {
                     <tr key={device.id} className="border-b border-border hover:bg-muted/50">
                       <td className="py-3 px-4 font-mono text-xs">{device.device_id}</td>
                       <td className="py-3 px-4">{device.name}</td>
-                      <td className="py-3 px-4">{device.type}</td>
+                      <td className="py-3 px-4">{t("deviceTypes", device.type)}</td>
                       <td className="py-3 px-4">
                         <span
                           className={`px-2 py-1 rounded text-xs font-medium ${
@@ -217,11 +310,13 @@ export default function DevicesPage() {
                                 : "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-200"
                           }`}
                         >
-                          {device.status}
+                          {t("sidebar", device.status)}
                         </span>
                       </td>
                       <td className="py-3 px-4">{device.battery_level}%</td>
-                      <td className="py-3 px-4 text-xs">{new Date(device.last_signal_time).toLocaleString()}</td>
+                      <td className="py-3 px-4 text-xs">
+                        {device.last_signal_time ? new Date(device.last_signal_time).toLocaleString() : "—"}
+                      </td>
                       <td className="py-3 px-4 flex gap-2">
                         <button
                           onClick={() => handleEdit(device)}
@@ -231,7 +326,7 @@ export default function DevicesPage() {
                           <Edit2 className="h-4 w-4" />
                         </button>
                         <button
-                          onClick={() => handleDelete(device.id)}
+                          onClick={() => handleDelete(device)}
                           className="p-2 hover:bg-red-100 dark:hover:bg-red-900 rounded text-red-600"
                           title={t("admin", "deleteDevice")}
                         >

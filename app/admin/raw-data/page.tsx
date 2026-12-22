@@ -1,8 +1,15 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { Fragment, useEffect, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { useTranslation } from "@/lib/use-translation"
+import { fetchArray } from "@/components/api-client"
+
+interface Device {
+  id: number
+  device_id: string
+  name: string
+}
 
 interface IoTLog {
   id: number
@@ -22,7 +29,15 @@ export default function RawDataPage() {
   const [logType, setLogType] = useState<string>("all")
   const [searchPayload, setSearchPayload] = useState<string>("")
   const [expandedId, setExpandedId] = useState<number | null>(null)
+  const [devices, setDevices] = useState<Device[]>([])
   const { t } = useTranslation()
+
+  useEffect(() => {
+    ;(async () => {
+      const data = await fetchArray<Device>("/api/devices")
+      if (data) setDevices(data)
+    })()
+  }, [])
 
   useEffect(() => {
     const fetchLogs = async () => {
@@ -86,11 +101,11 @@ export default function RawDataPage() {
               className="w-full px-3 py-2 border border-input rounded-lg bg-background text-foreground"
             >
               <option value="all">{t("admin", "allDevices")}</option>
-              <option value="1">Device 1 - Weather Station</option>
-              <option value="2">Device 2 - CCTV Camera</option>
-              <option value="3">Device 3 - Water Level</option>
-              <option value="4">Device 4 - Air Quality</option>
-              <option value="5">Device 5 - Power Monitor</option>
+              {devices.map((device) => (
+                <option key={device.id} value={device.id}>
+                  {device.device_id} - {device.name}
+                </option>
+              ))}
             </select>
           </CardContent>
         </Card>
@@ -174,7 +189,7 @@ export default function RawDataPage() {
                   </tr>
                 ) : (
                   filteredLogs.map((log) => (
-                    <tbody key={log.id}>
+                    <Fragment key={log.id}>
                       <tr className="border-b border-border hover:bg-muted/30">
                         <td className="py-3 px-4 font-mono text-xs">{log.id}</td>
                         <td className="py-3 px-4 text-xs">{new Date(log.created_at).toLocaleString()}</td>
@@ -243,7 +258,7 @@ export default function RawDataPage() {
                           </td>
                         </tr>
                       )}
-                    </tbody>
+                    </Fragment>
                   ))
                 )}
               </tbody>
