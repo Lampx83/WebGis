@@ -86,7 +86,7 @@ export default function ReportsPage() {
     <div className="min-h-screen bg-background p-4 md:p-8">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
+        <div data-le-hoi="dau" className="flex flex-wrap items-center justify-between gap-4 mb-8">
           <div>
             <h1 className="text-2xl md:text-4xl font-bold text-foreground">{t("reports", "statisticalReports")}</h1>
             <p className="text-muted-foreground mt-2">{t("reports", "historicalDataAnalysis1YearRetention")}</p>
