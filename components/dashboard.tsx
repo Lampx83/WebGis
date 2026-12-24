@@ -193,9 +193,11 @@ export function Dashboard() {
           sidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
         }`}
       >
-        <div className="p-6 border-b border-sidebar-border flex items-center justify-between bg-primary">
+        <div data-le-hoi="hieu" className="p-6 border-b border-sidebar-border flex items-center justify-between bg-primary">
           <div>
-            <h1 className="text-2xl font-bold text-sidebar-primary">{t("common", "webgis")}</h1>
+            <h1 className="text-2xl font-bold text-sidebar-primary">
+              <span data-le-hoi="logo-chu" className="inline-block">{t("common", "webgis")}</span>
+            </h1>
             <p className="text-sm mt-1 text-card">{t("common", "smartPortMonitor")}</p>
           </div>
           <button
@@ -294,7 +296,7 @@ export function Dashboard() {
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col overflow-hidden w-full">
-        <div className="bg-card border-b border-border px-4 md:px-8 py-4 flex flex-wrap items-center justify-between gap-2">
+        <div data-le-hoi="dau" className="bg-card border-b border-border px-4 md:px-8 py-4 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-4 min-w-0">
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}

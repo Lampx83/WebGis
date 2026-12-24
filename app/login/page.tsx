@@ -54,7 +54,7 @@ export default function LoginPage() {
     <div className="min-h-screen flex items-center justify-center bg-slate-100 p-4">
       <Card className="w-full max-w-sm" data-le-hoi="khung">
         <CardHeader className="text-center space-y-2">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-blue-600 text-white">
+          <div data-le-hoi="logo" className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-blue-600 text-white">
             <MapPin className="h-6 w-6" />
           </div>
           <CardTitle className="text-xl">WebGIS Quản lý Cảng biển</CardTitle>
