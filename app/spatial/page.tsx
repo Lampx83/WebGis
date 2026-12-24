@@ -113,7 +113,7 @@ export default function SpatialPage() {
   }
 
   return (
-    <div className="h-screen flex flex-col bg-background">
+    <div data-le-hoi="khong-treo" className="h-screen flex flex-col bg-background">
       {/* Header */}
       <header data-le-hoi="dau" className="h-14 shrink-0 border-b border-border bg-card flex items-center justify-between px-3 md:px-4 gap-2">
         <div className="flex items-center gap-3 min-w-0">

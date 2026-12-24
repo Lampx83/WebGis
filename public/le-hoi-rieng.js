@@ -232,10 +232,12 @@ window.LE_HOI_RIENG = function (L) {
   dip.noel.trang = AO_DO;
   dip.noel.logo = "[data-le-hoi=logo]";
   dip.noel.tuyet = { o: "dau", vao: "[data-le-hoi=dau]", hat: 17, h: 8, hNho: 7 };
+  // Trang bản đồ toàn màn hình trên điện thoại không còn chỗ cho vật treo mà không đè bản đồ (biến đặt ở app/globals.css).
+  var TREO = "@media(max-width:640px){.o{display:var(--lh-treo,block)}}";
   Object.keys(dip).forEach(function (id) {
     var o = dip[id], thong = id === "noel";
     // Không thả hạt rơi: trang toàn bản đồ, biểu đồ và số liệu.
-    o.garland = false; o.fall = "none"; o.lop = lop(o.mau[0], o.mau[1], thong); o.css = CSS; o.orn = false; // chính cụm đồng mức mở thiệp
+    o.garland = false; o.fall = "none"; o.lop = lop(o.mau[0], o.mau[1], thong); o.css = CSS + TREO; o.orn = false; // chính cụm đồng mức mở thiệp
     delete o.mau;
   });
   dip.noel.css += TREN_DO;
