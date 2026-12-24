@@ -65,7 +65,7 @@ window.LE_HOI_RIENG = function (L) {
   /* ---------- Áo đỏ Noel: chỉ đổi khung giao diện, không đụng màu bản đồ, biểu đồ và mức cảnh báo ---------- */
   // Ô đang chọn thiết bị, bộ lọc số liệu dùng xanh thông để không bị đọc nhầm thành báo động.
   var AO_DO = "[data-le-hoi=dau]{--card:#9b2d20;--card-foreground:#fff;--background:#86261b;--foreground:#fff;--muted:#86261b;--muted-foreground:#fce4dd;--accent:#7a2117;--accent-foreground:#fff;--border:#b9594b;--input:#b9594b;background-color:#9b2d20!important;border-color:#7f2318!important;color:#fff}" +
-    "[data-le-hoi=dau].mb-8{padding:20px 24px;border-radius:12px}" +
+    "[data-le-hoi=dau].mb-8{padding:12px 16px;margin:-12px -16px 20px;border-radius:12px}" +
     "[data-le-hoi=hieu]{background-color:#7f2318!important}[data-le-hoi=hieu] h1,[data-le-hoi=hieu] button{color:#ffd977!important}" +
     "button.bg-primary,a.bg-primary{background-color:#a5321f!important;border-color:#a5321f!important;color:#fff!important}" +
     "button.bg-primary.rounded-lg.transition-colors:not(.w-full){background-color:#1f5c45!important;border-color:#1f5c45!important}" +
