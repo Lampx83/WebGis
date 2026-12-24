@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { AlertCircle, CheckCircle, AlertTriangle } from "lucide-react"
+import { AlertCircle, CheckCircle, AlertTriangle, Unplug } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { useTranslation } from "@/lib/use-translation"
 import { fetchArray } from "./api-client"
@@ -23,6 +23,7 @@ interface MonitoringStatus {
     normal_count: number
     warning_count: number
     alarm_count: number
+    unconnected_count?: number
   }
 }
 
@@ -67,6 +68,16 @@ export function WarningPanel({ monitoringStatus }: { monitoringStatus: Monitorin
             <p className="font-bold text-foreground">{monitoringStatus?.summary.alarm_count ?? "—"}</p>
           </div>
         </div>
+
+        {monitoringStatus?.summary.unconnected_count ? (
+          <div className="flex items-center gap-3 p-3 bg-slate-100 dark:bg-slate-800 rounded-lg">
+            <Unplug className="h-5 w-5 text-slate-500" />
+            <div>
+              <p className="text-xs text-muted-foreground">{t("dashboard", "notConnected")}</p>
+              <p className="font-bold text-foreground">{monitoringStatus.summary.unconnected_count}</p>
+            </div>
+          </div>
+        ) : null}
       </div>
 
       {/* Recent Alerts */}

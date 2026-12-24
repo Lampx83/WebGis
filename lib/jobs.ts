@@ -44,24 +44,28 @@ export async function checkDeviceHealth(sql: Sql) {
       WITH went_offline AS (
         UPDATE devices SET status = 'offline', updated_at = NOW()
         WHERE status = 'online' AND last_signal_time < NOW() - make_interval(mins => ${offlineMinutes})
-        RETURNING id, name
+        RETURNING id, name, (last_signal_time > created_at) AS has_reported
       ), new_alerts AS (
         INSERT INTO alerts (device_id, alert_type, title, description, severity)
         SELECT w.id, 'device_signal', 'Mất kết nối thiết bị: ' || w.name,
                'Không nhận được tín hiệu trong ' || ${offlineMinutes}::text || ' phút', 'high'
         FROM went_offline w
-        WHERE NOT EXISTS (
+        -- Never connected is not "lost connection": no alert until the device has reported once.
+        WHERE w.has_reported AND NOT EXISTS (
           SELECT 1 FROM alerts a WHERE a.device_id = w.id AND a.alert_type = 'device_signal' AND a.status = 'active'
         )
         RETURNING id
       )
       SELECT (SELECT count(*) FROM went_offline)::int AS offline, (SELECT count(*) FROM new_alerts)::int AS alerts
     `
-    // 2. Devices that are back online -> resolve their signal alert.
+    // 2. Devices that are back online, or never connected at all -> resolve their signal alert.
     const recovered = await tx`
       UPDATE alerts SET status = 'resolved', resolved_at = NOW()
       WHERE alert_type = 'device_signal' AND status = 'active'
-        AND device_id IN (SELECT id FROM devices WHERE status = 'online')
+        AND device_id IN (
+          SELECT id FROM devices
+          WHERE status = 'online' OR last_signal_time IS NULL OR last_signal_time <= created_at
+        )
       RETURNING id
     `
     // 3. Low battery.

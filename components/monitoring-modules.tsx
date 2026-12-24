@@ -10,6 +10,7 @@ interface MonitoringModule {
   normal_count: number
   warning_count: number
   alarm_count: number
+  unconnected_count?: number
 }
 
 interface MonitoringStatus {
@@ -69,6 +70,11 @@ export function MonitoringModules({ monitoringStatus, selectedModule, onSelectMo
                   <p className="text-muted-foreground">{t("monitoringModules", "alarm")}</p>
                 </div>
               </div>
+              {module.unconnected_count ? (
+                <p className="mt-2 text-center text-xs text-muted-foreground">
+                  {module.unconnected_count} {t("dashboard", "notConnected").toLowerCase()}
+                </p>
+              ) : null}
             </div>
           </Card>
         ))}
