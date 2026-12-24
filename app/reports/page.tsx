@@ -91,6 +91,8 @@ export default function ReportsPage() {
             <h1 className="text-2xl md:text-4xl font-bold text-foreground">{t("reports", "statisticalReports")}</h1>
             <p className="text-muted-foreground mt-2">{t("reports", "historicalDataAnalysis1YearRetention")}</p>
           </div>
+          {/* Khoảng trống cho hình trang trí ngày lễ (public/le-hoi-rieng.js); không có lễ thì rỗng. */}
+          <div data-le-hoi="cho-trong" aria-hidden="true" className="min-w-0 flex-1 self-stretch max-w-44" />
           <Link href="/">
             <Button variant="outline">{t("reports", "backToDashboard")}</Button>
           </Link>

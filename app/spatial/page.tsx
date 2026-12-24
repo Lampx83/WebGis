@@ -125,6 +125,8 @@ export default function SpatialPage() {
             <p className="text-xs text-muted-foreground hidden sm:block">Hiển thị · tra cứu · thống kê biến động không gian</p>
           </div>
         </div>
+        {/* Khoảng trống cho hình trang trí ngày lễ (public/le-hoi-rieng.js); không có lễ thì rỗng. */}
+        <div data-le-hoi="cho-trong" aria-hidden="true" className="hidden sm:block min-w-0 flex-1 self-stretch max-w-36" />
         <div className="flex items-center gap-1 md:gap-2">
           <button
             onClick={() => setMeasure((v) => !v)}
