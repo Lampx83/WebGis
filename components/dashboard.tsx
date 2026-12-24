@@ -48,12 +48,14 @@ interface MonitoringStatus {
     normal_count: number
     warning_count: number
     alarm_count: number
+    unconnected_count?: number
   }>
   summary: {
     total_devices: number
     normal_count: number
     warning_count: number
     alarm_count: number
+    unconnected_count?: number
   }
 }
 
@@ -411,6 +413,7 @@ export function Dashboard() {
                       <div className="pt-2 border-t border-border">
                         <p className="text-sm text-muted-foreground">
                           {module.total_devices} {t("dashboard", "devicesTotal")}
+                          {module.unconnected_count ? ` · ${module.unconnected_count} ${t("dashboard", "notConnected").toLowerCase()}` : ""}
                         </p>
                       </div>
                     </CardContent>
@@ -451,6 +454,11 @@ export function Dashboard() {
                       </div>
                       <p className="text-2xl font-bold">{summary?.total_devices ?? "—"}</p>
                       <p className="text-sm text-muted-foreground">{t("dashboard", "totalDevices")}</p>
+                      {summary?.unconnected_count ? (
+                        <p className="text-xs text-muted-foreground">
+                          {summary.unconnected_count} {t("dashboard", "notConnected").toLowerCase()}
+                        </p>
+                      ) : null}
                     </div>
                   </div>
                 </CardContent>

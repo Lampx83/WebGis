@@ -1,4 +1,5 @@
 import { getDb, isDbAvailable } from "@/lib/db"
+import { classifyDevice } from "@/lib/device-state"
 
 const MOCK_STATUS = {
   modules: [
@@ -60,44 +61,38 @@ export async function GET() {
       SELECT
         d.type,
         d.status,
+        -- A new device gets last_signal_time = created_at; it moves on with the first real signal.
+        (d.last_signal_time IS NULL OR d.last_signal_time <= d.created_at) AS never_reported,
         COALESCE(
           MAX(CASE a.severity WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END),
           0
         )::int AS worst_alert
       FROM devices d
       LEFT JOIN alerts a ON a.device_id = d.id AND a.status = 'active' AND a.resolved_at IS NULL
-      GROUP BY d.id, d.type, d.status
+      GROUP BY d.id, d.type, d.status, d.last_signal_time, d.created_at
     `
-
-    // Alarm: device offline/error, or an active high-severity alert.
-    // Warning: any other active alert. Normal: everything else.
-    const classify = (d: { status: string; worst_alert: number }) =>
-      d.status === "offline" || d.status === "error" || d.worst_alert >= 3
-        ? "alarm"
-        : d.worst_alert >= 1
-          ? "warning"
-          : "normal"
 
     const live = modules.map((m: any) => {
       const types = MODULE_DEVICE_TYPES[m.name]
       // Unknown module name: keep whatever the row holds rather than reporting zeros.
       if (!types) return m
       const scoped = devices.filter((d: any) => types.includes(d.type))
-      const counts = { normal: 0, warning: 0, alarm: 0 }
-      for (const d of scoped) counts[classify(d as any)]++
+      const counts = { normal: 0, warning: 0, alarm: 0, unconnected: 0 }
+      for (const d of scoped) counts[classifyDevice(d as any)]++
       return {
         ...m,
         total_devices: scoped.length,
         normal_count: counts.normal,
         warning_count: counts.warning,
         alarm_count: counts.alarm,
+        unconnected_count: counts.unconnected,
         updated_at: new Date().toISOString(),
       }
     })
 
     // Totals come from the device list: a camera feeds two modules but is still one device.
-    const totals = { normal: 0, warning: 0, alarm: 0 }
-    for (const d of devices) totals[classify(d as any)]++
+    const totals = { normal: 0, warning: 0, alarm: 0, unconnected: 0 }
+    for (const d of devices) totals[classifyDevice(d as any)]++
 
     const status = {
       modules: live,
@@ -106,6 +101,7 @@ export async function GET() {
         normal_count: totals.normal,
         warning_count: totals.warning,
         alarm_count: totals.alarm,
+        unconnected_count: totals.unconnected,
       },
     }
 
