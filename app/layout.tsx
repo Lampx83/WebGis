@@ -23,8 +23,9 @@ export default function RootLayout({
     <html lang="vi">
       <body className={`font-sans antialiased`}>
         <LanguageProvider>{children}</LanguageProvider>
-        {/* Trang trí ngày lễ: tự bật, tự tắt theo lịch; bỏ qua khu quản trị và trang GIS (dây treo đè lên tab, ô tìm). */}
-        <Script src="/le-hoi.js" strategy="afterInteractive" data-skip="^/(admin|spatial)" />
+        {/* Trang trí ngày lễ: tự bật, tự tắt theo lịch; bỏ qua khu quản trị. Bộ hình riêng phải nạp trước le-hoi.js. */}
+        <Script src="/le-hoi-rieng.js" strategy="beforeInteractive" />
+        <Script src="/le-hoi.js" strategy="afterInteractive" data-skip="^/admin" />
       </body>
     </html>
   )
