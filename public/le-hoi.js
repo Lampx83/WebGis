@@ -1,5 +1,5 @@
 /*
- * Trang trí ngày lễ dùng chung. Một tệp, không phụ thuộc, không gọi mạng ngoài.
+ * Trang trí ngày lễ dùng chung, bản 24/12/2026 lần 4. Một tệp, không phụ thuộc, không gọi mạng ngoài.
  * Sáu dịp: Tết Nguyên đán, 8/3, Quốc khánh 2/9, Trung thu, 20/11, Noel (đến hết 01/01). Tự bật, tự tắt theo giờ Việt Nam.
  * Gắn: <script src="/le-hoi.js" defer></script>. Tuỳ chọn trên thẻ script:
  *   data-events="noel,tet"      chỉ dùng các dịp này (noel, tet, 8-3, 2-9, trung-thu, 20-11)
@@ -9,6 +9,7 @@
  *   data-corner="left|right|none"  góc đặt vật treo mở thiệp
  *   data-greeting="..."         lời chúc trên thiệp
  *   data-z="60"                 z-index
+ * Bộ hình riêng của từng hệ thống: đặt window.LE_HOI_RIENG (xem HUONG-DAN.md). Không có thì dùng bộ mặc định.
  * Xem thử: thêm ?le=tet vào địa chỉ. Tắt: ?le=0 hoặc nút trên thiệp.
  */
 (function () {
@@ -82,11 +83,11 @@
     ".c svg{display:block;width:100%;height:auto}",
     ".c canvas{position:absolute;left:0;top:0;width:100%;pointer-events:none}",
     ".t{padding:18px 24px 22px;background:var(--bg)}",
-    ".t h2{margin:0 0 6px;font:600 27px/1.25 'Iowan Old Style',Palatino,'Palatino Linotype','Noto Serif',Georgia,serif;color:#fdf6e6}",
-    ".t p{margin:0 0 18px;font:400 15px/1.55 'Iowan Old Style',Palatino,'Palatino Linotype','Noto Serif',Georgia,serif;color:var(--tx);text-wrap:balance}",
+    ".t h2{margin:0 0 6px;font:600 27px/1.25 ui-serif,'Noto Serif','Palatino Linotype',Cambria,'Times New Roman',serif;color:#fdf6e6}",
+    ".t p{margin:0 0 18px;font:400 15px/1.55 ui-serif,'Noto Serif','Palatino Linotype',Cambria,'Times New Roman',serif;color:var(--tx);text-wrap:balance}",
     ".r{display:flex;flex-wrap:wrap;gap:10px}",
-    ".r button{appearance:none;min-height:42px;padding:0 16px;border-radius:4px;border:1px solid #f4c868;font:600 14px/1 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;cursor:pointer}",
-    ".r .p{background:#f4c868;color:#16303f}.r .p:hover{background:#ffdc8c}",
+    ".r button{appearance:none;min-height:42px;padding:0 16px;border-radius:4px;border:1px solid var(--b,#f4c868);font:600 14px/1 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;cursor:pointer}",
+    ".r .p{background:var(--b,#f4c868);color:var(--bt,#16303f)}.r .p:hover{filter:brightness(1.08)}",
     ".r .q{background:transparent;color:#f3e3bd;border-color:rgba(255,240,210,.42)}.r .q:hover{border-color:#f4c868}",
     ".x{position:absolute;right:8px;top:8px;width:40px;height:40px;border:0;border-radius:50%;background:rgba(6,18,28,.45);color:#fdf6e6;font:400 22px/1 system-ui,sans-serif;cursor:pointer}",
     ".w{animation:glow 4s ease-in-out infinite;animation-delay:var(--p)}",
@@ -243,6 +244,16 @@
     { id: "20-11", when: span(1114, 1120), garland: function (g) { return gVine(g, cuc); }, orn: sachHoa, scene: khueVanCac, fall: "petal", colors: ["#ffce3d", "#ffb32e", "#ffe08a"], card: ["#4a2a1c", "#f2dfc2"],
       vi: function () { return { h: "Tri ân thầy cô", p: "Cảm ơn các thầy cô đã tận tâm với bao thế hệ học trò." }; }, en: function () { return { h: "Thank you, teachers", p: "Thank you for the care you give to every generation of students." }; } }
   ];
+  // Bộ hình riêng: LE_HOI_RIENG = function (L) { return { chung: {...}, noel: {...} }; }. Ghép đè lên bộ mặc định; lỗi thì bỏ qua.
+  var L = { f: f, rng: rng, star: star, bloom: bloom, rose: rose, lantern: lantern, starLantern: starLantern, flag: flag, win: win, sky: sky, stars: stars, burst: burst, pic: pic, orna: orna, wire: wire, each: each, lit: lit, vine: gVine, today: today };
+  function custom() {
+    var c = window.LE_HOI_RIENG; if (!c) return;
+    try {
+      if (typeof c === "function") c = c(L);
+      EVENTS.forEach(function (e) { [c.chung, c[e.id]].forEach(function (o) { for (var k in o || {}) if (k !== "id" && k !== "when") e[k] = o[k]; }); });
+    } catch (x) { if (window.console) console.warn("le-hoi: bộ hình riêng bị lỗi", x); }
+  }
+  function txt(en) { var t = en ? ev.en : ev.vi; t = typeof t === "function" ? t(today()) : t; return { h: t.h, p: t.p }; }
   var FALL = { snow: ["Cho tuyết rơi", "Let it snow"], petal: ["Cho hoa rơi", "Let petals fall"], star: ["Cho sao rơi", "Let stars fall"], fire: ["Bắn pháo hoa", "Light fireworks"] };
 
   /* ---------- Dây thông có đèn, treo ở mép dưới thanh đầu trang ---------- */
@@ -263,12 +274,12 @@
 
   var GLOW = "<defs><radialGradient id='ng'><stop offset='0' stop-color='#ffc648' stop-opacity='.8'/><stop offset='.4' stop-color='#ffb52e' stop-opacity='.26'/><stop offset='1' stop-color='#ffab1f' stop-opacity='0'/></radialGradient></defs>";
   function buildGarland(w) {
-    if (!ev.garland) return buildPine(w);
+    if (ev.garland === null || ev.garland === undefined) return buildPine(w);
     var rand = rng(2412), small = w < 640, sp = small ? 122 : 208, n = Math.max(2, Math.round(w / sp)), step = w / n, sag = small ? 11 : 17, ds = [];
     for (var i = 0; i < n; i++) ds.push(sag * (0.86 + rand() * 0.28));
     var g = { w: w, small: small, rand: rand, n: n, step: step, d: function (i) { return ds[i]; }, pt: function (i, t) { return [(i + t) * step, 1 + ds[i] * 4 * t * (1 - t)]; } };
     var svg = el("svg", { "class": "g", width: w, height: 44, viewBox: "0 0 " + w + " 44", "aria-hidden": "true" }, null, 1);
-    svg.innerHTML = GLOW + ev.garland(g);
+    if (ev.garland) svg.innerHTML = GLOW + ev.garland(g, L);
     return svg;
   }
   function buildPine(w) {
@@ -336,8 +347,9 @@
     }
     return true;
   }
-  function shape(kind, color) { // cánh hoa hoặc ngôi sao nhỏ
+  function shape(kind, color, i) { // cánh hoa hoặc ngôi sao nhỏ
     var c = document.createElement("canvas"), g = c.getContext("2d"); c.width = c.height = 40; g.translate(20, 20); g.fillStyle = color; g.beginPath();
+    if (kind.draw) { c.width = c.height = 80; g.translate(40, 40); g.scale(2, 2); g.fillStyle = g.strokeStyle = color; g.textAlign = "center"; g.textBaseline = "middle"; kind.draw(g, color, i); return c; } // vẽ trong ô 40x40, gốc ở giữa
     if (kind === "petal") { g.moveTo(0, 16); g.bezierCurveTo(-17, 6, -13, -15, -3, -15); g.lineTo(0, -11); g.lineTo(3, -15); g.bezierCurveTo(13, -15, 17, 6, 0, 16); }
     else for (var i = 0; i < 10; i++) { var a = i * Math.PI / 5 - Math.PI / 2, R = i % 2 ? 6.5 : 17; g.lineTo(Math.cos(a) * R, Math.sin(a) * R); }
     g.fill(); return c;
@@ -360,7 +372,7 @@
   }
   function Snow(cv, o) {
     var ctx = cv.getContext("2d"), W, H, flakes = [], raf = 0, last = 0, t = 0, until = 0, wind = 0;
-    var shapes = o.shape && (o.colors || ["#ffd15c"]).map(function (c) { return shape(o.shape, c); });
+    var shapes = o.shape && (o.colors || ["#ffd15c"]).map(function (c, i) { return shape(o.shape, c, i); });
     var dots = [2, 3.4, 5.6].map(function (s) { return sprite(s, o.light); }), crys = sprite(8, o.light, true);
     function size() {
       var dpr = Math.min(devicePixelRatio || 1, 2);
@@ -368,8 +380,8 @@
       cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
     function make(y) {
-      if (shapes) return { x: Math.random() * (W + 80) - 40, y: y, s: o.shape === "petal" ? 9 + Math.random() * 7 : 8 + Math.random() * 6, img: shapes[Math.floor(Math.random() * shapes.length)],
-        v: 22 + Math.random() * 20, a: 0.95, ph: Math.random() * 6.28, sw: 14 + Math.random() * 20, k: 0.9, rot: (Math.random() - 0.5) * 1.6 || 0.4, flip: o.shape === "petal" };
+      if (shapes) return { x: Math.random() * (W + 80) - 40, y: y, s: o.shape.size ? o.shape.size[0] + Math.random() * (o.shape.size[1] - o.shape.size[0]) : o.shape === "petal" ? 9 + Math.random() * 7 : 8 + Math.random() * 6, img: shapes[Math.floor(Math.random() * shapes.length)],
+        v: 22 + Math.random() * 20, a: 0.95, ph: Math.random() * 6.28, sw: 14 + Math.random() * 20, k: 0.9, rot: o.shape.spin === 0 ? 0 : (Math.random() - 0.5) * (o.shape.spin || 1.6) || 0.4, flip: o.shape === "petal" };
       var z = Math.random(), layer = z < 0.5 ? 0 : z < 0.87 ? 1 : 2, cr = o.crystals && layer === 1 && Math.random() < 0.28;
       return { x: Math.random() * (W + 80) - 40, y: y, s: cr ? 13 + Math.random() * 6 : [5, 8, 15][layer] * (0.8 + Math.random() * 0.5),
         img: cr ? crys : dots[layer], v: [17, 30, 50][layer] * (0.85 + Math.random() * 0.4), a: [0.75, 0.9, 0.42][layer], ph: Math.random() * 6.28, sw: 6 + Math.random() * 14, k: 0.4 + layer * 0.5, rot: cr ? (Math.random() - 0.5) * 0.7 : 0 };
@@ -423,6 +435,7 @@
     this.stop = function () { cancelAnimationFrame(raf); raf = 0; ps = []; ctx.clearRect(0, 0, W || 0, H || 0); };
   }
   function makeFall(cv, o) {
+    if (!ev.fall || ev.fall === "none") return { start: function () {}, stop: function () {}, size: function () {} };
     if (ev.fall === "fire") { o.colors = ev.colors; return new Fire(cv, o); }
     if (ev.fall !== "snow") { o.shape = ev.fall; o.colors = ev.colors; var c = o.count; o.count = function () { return Math.round(c() * 0.55); }; }
     return new Snow(cv, o);
@@ -476,18 +489,19 @@
     if (card) return;
     lastFocus = document.activeElement;
     var en = /^en/i.test(document.documentElement.lang || "");
-    var T = (en ? ev.en : ev.vi)(today()); T.a = FALL[ev.fall][en ? 1 : 0]; T.b = en ? "Turn decorations off" : "Tắt trang trí"; T.c = en ? "Close" : "Đóng";
+    var T = txt(en); T.a = (ev.nut || FALL[ev.fall] || ["", ""])[en ? 1 : 0]; T.b = en ? "Turn decorations off" : "Tắt trang trí"; T.c = en ? "Close" : "Đóng";
     if (opt.greeting) T.p = opt.greeting;
     card = el("div", { "class": "v" }, root);
     var box = el("div", { "class": "c", role: "dialog", "aria-modal": "true", "aria-labelledby": "nh" }, card);
     box.style.setProperty("--bg", ev.card[0]); box.style.setProperty("--tx", ev.card[1]);
-    box.innerHTML = ev.scene() + "<canvas aria-hidden='true'></canvas><div class='t'><h2 id='nh'></h2><p></p><div class='r'><button class='p' type='button'></button><button class='q' type='button'></button></div></div><button class='x' type='button'>×</button>";
+    if (ev.nutMau) { box.style.setProperty("--b", ev.nutMau[0]); box.style.setProperty("--bt", ev.nutMau[1]); }
+    box.innerHTML = ev.scene(L) + "<canvas aria-hidden='true'></canvas><div class='t'><h2 id='nh'></h2><p></p><div class='r'><button class='p' type='button'></button><button class='q' type='button'></button></div></div><button class='x' type='button'>×</button>";
     var q = function (s) { return box.querySelector(s); };
-    q("h2").textContent = T.h; q("p").textContent = T.p; q(".p").textContent = T.a; q(".q").textContent = T.b; q(".x").setAttribute("aria-label", T.c);
+    q("h2").textContent = T.h; q("p").textContent = T.p; q(".p").textContent = T.a; q(".q").textContent = T.b; q(".x").setAttribute("aria-label", T.c); if (!T.a) q(".p").remove();
     var cv = q("canvas"), pic = q("svg"), fall = makeFall(cv, { light: false, crystals: false, fill: true, count: function () { return 46; }, w: function () { return pic.clientWidth || 380; }, h: function () { return pic.clientHeight || 360; } });
     cv.style.height = (pic.getBoundingClientRect().height || 360) + "px";
     fall.start(0);
-    q(".p").onclick = function () { closeCard(); snow.start(innerWidth < 640 ? 20000 : 45000); };
+    if (T.a) q(".p").onclick = function () { closeCard(); snow.start(innerWidth < 640 ? 20000 : 45000); };
     q(".q").onclick = function () { store.set(OFF_KEY, seasonId()); closeCard(); unmount(); };
     q(".x").onclick = closeCard;
     card.onclick = function (e) { if (e.target === card) closeCard(); };
@@ -498,7 +512,7 @@
       var b = box.querySelectorAll("button"), first = b[0], end = b[b.length - 1], cur = root.activeElement;
       if (e.shiftKey && cur === first) { e.preventDefault(); end.focus(); } else if (!e.shiftKey && cur === end) { e.preventDefault(); first.focus(); }
     };
-    q(".p").focus();
+    (q(".p") || q(".q")).focus();
   }
   function closeCard() {
     if (!card) return;
@@ -509,16 +523,23 @@
 
   /* ---------- Quả châu tự tránh thanh nút, nút nổi và menu có sẵn ---------- */
   function blocker(r) {
-    var pts = [[0.5, 0.5], [0.15, 0.2], [0.85, 0.2], [0.15, 0.9], [0.85, 0.9]];
+    var pts = [[0.5, 0.5], [0.02, 0.02], [0.5, 0.02], [0.98, 0.02], [0.02, 0.5], [0.98, 0.5], [0.02, 0.98], [0.5, 0.98], [0.98, 0.98]];
     var shell = document.documentElement.scrollHeight <= innerHeight + 2; // trang kiểu ứng dụng: nội dung không cuộn đi được
     for (var i = 0; i < pts.length; i++) {
-      var l = document.elementsFromPoint(r.left + r.width * pts[i][0], r.top + r.height * pts[i][1]);
+      var x = r.left + r.width * pts[i][0], y = r.top + r.height * pts[i][1], l = document.elementsFromPoint(x, y);
       for (var j = 0; j < l.length; j++) {
         var e = l[j]; if (e === host || e === document.body || e === document.documentElement) continue;
         var b = e.getBoundingClientRect(), p = getComputedStyle(e).position;
+        if (!b.width || !b.height) { var n = e.shadowRoot && e.shadowRoot.elementFromPoint(x, y); if (n && n !== e) return n.getBoundingClientRect(); } // nút nổi nằm trong shadow DOM
         if (b.width > innerWidth * 0.95 && b.height > innerHeight * 0.9) continue;
         if (p === "fixed" || p === "sticky" || shell && e.matches("a,button,input,textarea,select,[role=button],[contenteditable=true]")) return b;
       }
+    }
+    // Nút đang tắt thường có pointer-events:none nên elementsFromPoint không thấy.
+    var off = shell ? document.querySelectorAll("button:disabled,input:disabled,textarea:disabled") : [];
+    for (var m = 0; m < off.length; m++) {
+      var d = off[m].getBoundingClientRect();
+      if (d.width && d.left < r.left + r.width && d.right > r.left && d.top < r.top + r.height && d.bottom > r.top) return d;
     }
     return null;
   }
@@ -556,12 +577,12 @@
     host.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;z-index:" + (parseInt(opt.z, 10) || 60);
     root = host.attachShadow({ mode: "open" });
     // adoptedStyleSheets không bị CSP style-src chặn.
-    try { var sh = new CSSStyleSheet(); sh.replaceSync(CSS); root.adoptedStyleSheets = [sh]; } catch (e) { el("style", {}, root).textContent = CSS; }
+    try { var sh = new CSSStyleSheet(); sh.replaceSync(CSS + (ev.css || "")); root.adoptedStyleSheets = [sh]; } catch (e) { el("style", {}, root).textContent = CSS + (ev.css || ""); }
     snowCv = el("canvas", { "class": "s", "aria-hidden": "true" }, root);
     if (opt.corner !== "none") {
       orn = el("button", { "class": "o " + (opt.corner === "right" ? "right" : "left"), type: "button" }, root);
-      orn.innerHTML = ev.orn();
-      var en = /^en/i.test(document.documentElement.lang || ""), name = (en ? "Open card: " + ev.en(today()).h : "Mở thiệp: " + ev.vi(today()).h);
+      orn.innerHTML = ev.orn(L);
+      var en = /^en/i.test(document.documentElement.lang || ""), name = (en ? "Open card: " + txt(1).h : "Mở thiệp: " + txt(0).h);
       orn.setAttribute("aria-label", name); orn.title = name;
       orn.onclick = openCard; born = Date.now();
     }
@@ -579,6 +600,7 @@
   }
 
   function boot() {
+    custom();
     sync();
     addEventListener("scroll", onMove, { passive: true, capture: true });
     addEventListener("resize", onResize);
