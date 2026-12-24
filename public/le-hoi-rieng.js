@@ -231,7 +231,7 @@ window.LE_HOI_RIENG = function (L) {
   // Noel: áo đỏ, mũ trên tên hệ thống và biểu tượng đăng nhập, tuyết đọng ở mép dưới thanh đầu trang.
   dip.noel.trang = AO_DO;
   dip.noel.logo = "[data-le-hoi=logo]";
-  dip.noel.tuyet = { o: "dau", vao: "[data-le-hoi=dau]", hat: 17, h: 10, hNho: 8 };
+  dip.noel.tuyet = { o: "dau", vao: "[data-le-hoi=dau]", hat: 17, h: 8, hNho: 7 };
   Object.keys(dip).forEach(function (id) {
     var o = dip[id], thong = id === "noel";
     // Không thả hạt rơi: trang toàn bản đồ, biểu đồ và số liệu.
