@@ -1,42 +1,56 @@
 /*
- * Bộ trang trí riêng của WebGIS cảng biển: luồng phao, ghim bản đồ, hải đồ.
+ * Bộ trang trí riêng của WebGIS cảng biển: đường đồng mức lan ở góc, ghim vị trí hình cây thông, hải đồ.
+ * Không treo dải ngang nào: góc dưới phải tự mờ sau một lúc để không che việc đang làm.
  * Đi cùng le-hoi.js (lịch bật tắt, né nút, thiệp); tệp này chỉ khai hình và chữ.
  */
 window.LE_HOI_RIENG = function (L) {
   "use strict";
   var f = L.f;
 
-  // Hai đường sóng như đường đẳng sâu trên hải đồ, phao đỏ (hình trụ) và phao xanh (hình nón) nổi xen kẽ.
-  // Cả dây chỉ sâu khoảng 20px để không che tab hay ô nhập ngay dưới thanh đầu trang.
-  function phao(tru, non) {
-    return function (g) {
-      function song(y, a, ph) {
-        var d = "M0 " + f(y + a * Math.sin(ph));
-        for (var x = 8; x <= g.w + 8; x += 8) d += "L" + x + " " + f(y + a * Math.sin(x / 22 + ph));
-        return d;
-      }
-      var s = "<g class='n'><path d='" + song(14, 2.2, 0) + "' fill='none' stroke='#3a87a8' stroke-width='1.6'/>" +
-        "<path d='" + song(18, 1.5, 2.4) + "' fill='none' stroke='#7fbfb3' stroke-width='1'/></g>";
-      var n = Math.max(3, Math.floor(g.w / (g.small ? 48 : 74)));
-      for (var k = 0; k < n; k++) {
-        var x = (k + 0.5) * g.w / n, y = 14 + 2.2 * Math.sin(x / 22);
-        s += "<g class='n'>" + (k % 2
-          ? "<path d='M" + f(x - 5.5) + " " + f(y) + "L" + f(x) + " " + f(y - 11) + "L" + f(x + 5.5) + " " + f(y) + "z' fill='" + non + "'/>"
-          : "<path d='M" + f(x - 4.5) + " " + f(y - 10) + "h9v10h-9z' fill='" + tru + "'/><path d='M" + f(x - 4.5) + " " + f(y - 6) + "h9v2.4h-9z' fill='#fff'/>") + "</g>";
-        s += L.lit(x, y - 12, 10, k, n, "<circle cx='" + f(x) + "' cy='" + f(y - 12) + "' r='2.4' fill='#ffdc7c' stroke='#ee9a1c' stroke-width='.8'/>");
-      }
-      return s;
-    };
+  // Ghim vị trí hình cây thông, mũi ghim ở gốc tọa độ, cao khoảng 47.
+  var THONG = "M0 -44L9 -31H5L13 -20H8L17 -8H4L0 0L-4 -8H-17L-8 -20H-13L-5 -31H-9Z";
+  function cayGhim(mau) {
+    return "<path d='" + THONG + "' fill='" + mau + "' stroke='#fff' stroke-width='1.4' stroke-linejoin='round'/><circle cy='-19' r='4.4' fill='#fff'/>" + L.star(0, -46, 5, "#ffc93c");
+  }
+  // Ghim tròn thường, dùng cho năm dịp còn lại.
+  function ghimTron(mau) {
+    return "<path d='M0 0C-6-10-16-18-16-29a16 16 0 0 1 32 0C16-18 6-10 0 0z' fill='" + mau + "' stroke='#fff' stroke-width='1.4'/><circle cy='-29' r='6.5' fill='#fff'/><circle cy='-29' r='2.6' fill='" + mau + "'/>";
   }
 
-  // Ghim vị trí có hoa la bàn.
-  function ghim(mau, tuyet) {
-    return function () {
-      return L.orna("<path d='M23 9v4' stroke='#b98a34' stroke-width='1.7'/><path d='M23 56C17 46 7 38 7 27a16 16 0 0 1 32 0c0 11-10 19-16 29z' fill='" + mau + "'/>" +
-        "<circle cx='23' cy='28' r='9.5' fill='#fff'/><path d='M23 19.5l2.2 6.3 6.3 2.2-6.3 2.2-2.2 6.3-2.2-6.3-6.3-2.2 6.3-2.2z' fill='#1d5a78'/><circle cx='23' cy='28' r='1.8' fill='" + mau + "'/>" +
-        (tuyet ? "<path d='M9 21c2.600-6.500 7.600-10 14-10s11.400 3.500 14 10c-2.500-1.600-4.500 1.800-7 .4s-4.500 1.400-7 .2-4.500-2.800-7-.4-4.500-1.6-7-.2z' fill='#fff'/>" : ""));
+  function vatTreo(mau, thong) {
+    return function () { return L.orna("<path d='M23 9v6' stroke='#b98a34' stroke-width='1.7'/><g transform='translate(23 " + (thong ? 56 : 55) + ")'>" + (thong ? cayGhim(mau) : ghimTron(mau)) + "</g>"); };
+  }
+
+  // Góc dưới phải: các đường đồng mức lan ra một lượt từ góc, rồi ghim rơi xuống cắm vào.
+  // Ghim chừa sát góc cho vật treo mở thiệp (nó né sang phải khi góc trái vướng nút).
+  function gocBanDo(mau1, mau2, thong) {
+    return {
+      kieu: "goc", vi: "duoi-phai", w: 215, h: 155, wNho: 140, giu: 15,
+      svg: function () {
+        var s = "<svg viewBox='0 0 250 180'>", r = L.rng(41), k, i;
+        for (k = 4; k >= 0; k--) {
+          var R = 48 + k * 38, d = "M250 " + f(180 - R * 0.76), truoc = null;
+          for (i = 0; i <= 8; i++) {
+            var a = i / 8 * Math.PI / 2, lech = i === 0 || i === 8 ? 1 : 0.88 + r() * 0.24;
+            var p = [250 - Math.sin(a) * R * lech, 180 - Math.cos(a) * R * 0.76 * lech];
+            if (truoc) d += "Q" + f(truoc[0]) + " " + f(truoc[1]) + " " + f((truoc[0] + p[0]) / 2) + " " + f((truoc[1] + p[1]) / 2);
+            truoc = p;
+          }
+          d += "L" + f(truoc[0]) + " 180H250Z";
+          s += "<path class='dm' style='animation-delay:" + k * 180 + "ms' d='" + d + "' fill='#3a9a9a' fill-opacity='.055' stroke='#2f7f9d' stroke-opacity='.6' stroke-width='1.2'/>";
+        }
+        [[160, 164, 1.15, mau1], [104, 173, 0.8, mau2], [214, 74, 0.72, mau2]].forEach(function (p, i) {
+          var tre = 900 + i * 420;
+          s += "<ellipse class='dm-vong' style='animation-delay:" + (tre + 620) + "ms' cx='" + p[0] + "' cy='" + p[1] + "' rx='" + f(13 * p[2]) + "' ry='" + f(4 * p[2]) + "' fill='none' stroke='" + p[3] + "' stroke-width='1.5'/>";
+          s += "<g transform='translate(" + p[0] + " " + p[1] + ") scale(" + p[2] + ")'><g class='dm-ghim' style='animation-delay:" + tre + "ms'>" + (thong ? cayGhim(p[3]) : ghimTron(p[3])) + "</g></g>";
+        });
+        return s + "</svg>";
+      }
     };
   }
+  var CSS = ".dm{animation:dm-lan 1.5s cubic-bezier(.2,.7,.3,1) both;transform-origin:250px 180px}@keyframes dm-lan{from{opacity:0;transform:scale(.45)}}" +
+    ".dm-ghim{animation:dm-roi .95s cubic-bezier(.45,0,.7,1) both}@keyframes dm-roi{0%{opacity:0;transform:translateY(-150px)}12%{opacity:1}62%{transform:translateY(0)}76%{transform:translateY(-9px)}88%,100%{transform:translateY(0)}}" +
+    ".dm-vong{animation:dm-vong .9s ease-out both}@keyframes dm-vong{0%{opacity:0}20%{opacity:1}100%{opacity:.55}}";
 
   function canCau(x) {
     return "<path d='M" + x + " 212v-44h4v44zM" + (x + 22) + " 212v-44h4v44zM" + (x - 20) + " 166h66v5h-66zM" + (x + 10) + " 166v-16h4v16z' fill='#0b2436'/>" +
@@ -105,18 +119,30 @@ window.LE_HOI_RIENG = function (L) {
     g.closePath(); g.fill();
   }
 
-  // Màu phao và ghim theo từng dịp. Cảnh trên thiệp của năm dịp còn lại đang dùng hình chung.
+  // Ghim rơi chậm, thưa: chỉ hai trong sáu "hạt" được vẽ.
+  function ghimRoi(g, mau, i) {
+    if (i > 1) return;
+    g.translate(0, 18); g.scale(0.76, 0.76);
+    g.lineWidth = 2; g.strokeStyle = "#fff"; g.lineJoin = "round";
+    var t = new Path2D(THONG); g.stroke(t); g.fill(t);
+    g.fillStyle = "#fff"; g.beginPath(); g.arc(0, -19, 4.4, 0, Math.PI * 2); g.fill();
+  }
+
+  // Màu ghim theo từng dịp. Cảnh trên thiệp và thứ rơi của năm dịp còn lại đang dùng hình chung.
   var mau = { noel: ["#d8343c", "#2f9e6a"], tet: ["#d8232f", "#e9a93a"], "8-3": ["#d94c66", "#f18da0"], "2-9": ["#da251d", "#e9a92a"], "trung-thu": ["#e2433b", "#e99a2e"], "20-11": ["#c8742a", "#d9a21f"] };
   var bo = {};
-  Object.keys(mau).forEach(function (id) { bo[id] = { garland: phao(mau[id][0], mau[id][1]), orn: ghim(mau[id][0], id === "noel") }; });
+  Object.keys(mau).forEach(function (id) {
+    var thong = id === "noel";
+    bo[id] = { garland: false, lop: [gocBanDo(mau[id][0], mau[id][1], thong)], css: CSS, orn: vatTreo(mau[id][0], thong) };
+  });
 
   var noel = bo.noel;
   noel.scene = canhNoel;
-  noel.fall = { draw: tuyet, size: [9, 15], spin: 0.7 };
-  noel.colors = ["#5b9bbd", "#4d8fb5", "#6fb8a8"];
+  noel.fall = { draw: ghimRoi, size: [17, 25], spin: 0 };
+  noel.colors = ["#2f9e6a", "#d8343c", "#000", "#000", "#000", "#000"];
   noel.card = ["#0e2638", "#c4dde2"];
   noel.nutMau = ["#8ed8c8", "#0b2231"];
-  noel.nut = ["Cho tuyết rơi", "Let it snow"];
+  noel.nut = ["Thả thêm ghim", "Drop more pins"];
   noel.vi = { h: "Giáng sinh an lành", p: "Chúc anh chị mùa lễ ấm áp, tàu về bến bình an." };
   noel.en = { h: "Merry Christmas", p: "A warm holiday to you, and safe passage to every vessel." };
   return bo;
