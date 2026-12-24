@@ -123,3 +123,10 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Trang bản đồ toàn màn hình: trên điện thoại ẩn vật treo ngày lễ (public/le-hoi-rieng.js) để không đè bản đồ. */
+@media (max-width: 640px) {
+  html:has([data-le-hoi="khong-treo"]) {
+    --lh-treo: none;
+  }
+}

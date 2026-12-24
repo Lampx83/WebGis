@@ -15,6 +15,11 @@ const nextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         ],
       },
+      // Hai tệp trang trí ngày lễ: cho trình duyệt giữ một giờ, sau đó tự làm mới ở nền.
+      {
+        source: "/:file(le-hoi.js|le-hoi-rieng.js)",
+        headers: [{ key: "Cache-Control", value: "public, max-age=3600, stale-while-revalidate=86400" }],
+      },
     ]
   },
 }

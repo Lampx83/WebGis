@@ -65,7 +65,7 @@ window.LE_HOI_RIENG = function (L) {
   /* ---------- Áo đỏ Noel: chỉ đổi khung giao diện, không đụng màu bản đồ, biểu đồ và mức cảnh báo ---------- */
   // Ô đang chọn thiết bị, bộ lọc số liệu dùng xanh thông để không bị đọc nhầm thành báo động.
   var AO_DO = "[data-le-hoi=dau]{--card:#9b2d20;--card-foreground:#fff;--background:#86261b;--foreground:#fff;--muted:#86261b;--muted-foreground:#fce4dd;--accent:#7a2117;--accent-foreground:#fff;--border:#b9594b;--input:#b9594b;background-color:#9b2d20!important;border-color:#7f2318!important;color:#fff}" +
-    "[data-le-hoi=dau].mb-8{padding:20px 24px;border-radius:12px}" +
+    "[data-le-hoi=dau].mb-8{padding:12px 16px;margin:-12px -16px 20px;border-radius:12px}" +
     "[data-le-hoi=hieu]{background-color:#7f2318!important}[data-le-hoi=hieu] h1,[data-le-hoi=hieu] button{color:#ffd977!important}" +
     "button.bg-primary,a.bg-primary{background-color:#a5321f!important;border-color:#a5321f!important;color:#fff!important}" +
     "button.bg-primary.rounded-lg.transition-colors:not(.w-full){background-color:#1f5c45!important;border-color:#1f5c45!important}" +
@@ -215,19 +215,9 @@ window.LE_HOI_RIENG = function (L) {
     return L.pic("Ngọn hải đăng soi đường cho con tàu nhỏ lúc hoàng hôn, hoa cúc vàng dưới chân tháp", s);
   }
 
-  /* ---------- Thứ rơi của Noel: ghim cây thông, thưa ---------- */
-  function ghimRoi(g, mau, i) {
-    if (i > 1) return; // chỉ hai trong sáu "hạt" được vẽ
-    g.translate(0, 18); g.scale(0.76, 0.76);
-    g.lineWidth = 2; g.strokeStyle = "#fff"; g.lineJoin = "round";
-    var t = new Path2D(THONG); g.stroke(t); g.fill(t);
-    g.fillStyle = "#fff"; g.beginPath(); g.arc(0, -19, 4.4, 0, Math.PI * 2); g.fill();
-  }
-
   /* ---------- Khai từng dịp ---------- */
   var dip = {
     noel: { mau: ["#d8343c", "#2f9e6a"], scene: canhNoel, card: ["#0e2638", "#c4dde2"], nutMau: ["#8ed8c8", "#0b2231"],
-      fall: { draw: ghimRoi, size: [17, 25], spin: 0 }, colors: ["#2f9e6a", "#d8343c", "#000", "#000", "#000", "#000"], nut: ["Thả thêm ghim", "Drop more pins"],
       vi: { h: "Giáng sinh an lành", p: "Chúc anh chị mùa lễ ấm áp, tàu về bến bình an." }, en: { h: "Merry Christmas", p: "A warm holiday to you, and safe passage to every vessel." } },
     tet: { mau: ["#d8232f", "#e9a93a"], scene: canhTet, card: ["#3d1226", "#f3d3c4"] }, // lời chúc Tết dùng bản chung (tự ghi can chi)
     "8-3": { mau: ["#d94c66", "#f18da0"], scene: canh83, card: ["#3a2f5c", "#f1dbe6"],
@@ -241,10 +231,13 @@ window.LE_HOI_RIENG = function (L) {
   // Noel: áo đỏ, mũ trên tên hệ thống và biểu tượng đăng nhập, tuyết đọng ở mép dưới thanh đầu trang.
   dip.noel.trang = AO_DO;
   dip.noel.logo = "[data-le-hoi=logo]";
-  dip.noel.tuyet = { o: "dau", vao: "[data-le-hoi=dau]", hat: 17, h: 10, hNho: 8 };
+  dip.noel.tuyet = { o: "dau", vao: "[data-le-hoi=dau]", hat: 17, h: 8, hNho: 7 };
+  // Trang bản đồ toàn màn hình trên điện thoại không còn chỗ cho vật treo mà không đè bản đồ (biến đặt ở app/globals.css).
+  var TREO = "@media(max-width:640px){.o{display:var(--lh-treo,block)}}";
   Object.keys(dip).forEach(function (id) {
     var o = dip[id], thong = id === "noel";
-    o.garland = false; o.lop = lop(o.mau[0], o.mau[1], thong); o.css = CSS; o.orn = false; // chính cụm đồng mức mở thiệp
+    // Không thả hạt rơi: trang toàn bản đồ, biểu đồ và số liệu.
+    o.garland = false; o.fall = "none"; o.lop = lop(o.mau[0], o.mau[1], thong); o.css = CSS + TREO; o.orn = false; // chính cụm đồng mức mở thiệp
     delete o.mau;
   });
   dip.noel.css += TREN_DO;
