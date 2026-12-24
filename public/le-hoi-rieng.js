@@ -240,7 +240,8 @@ window.LE_HOI_RIENG = function (L) {
     o.garland = false; o.fall = "none"; o.lop = lop(o.mau[0], o.mau[1], thong); o.css = CSS + TREO; o.orn = false; // chính cụm đồng mức mở thiệp
     delete o.mau;
   });
-  dip.noel.css += TREN_DO;
+  // Nét tuyết vẽ rộng hơn thanh một chút: cắt theo mép trái, phải để không lòi ra ngoài khung trang báo cáo.
+  dip.noel.css += TREN_DO + ".l.l-dong{clip-path:inset(-20px 0)}";
   // Chữ WEBGIS nằm ngang nên mũ đội lên chữ đầu.
   dip.noel.lop.push({ kieu: "gan", lop: "mu", vao: "[data-le-hoi=logo-chu]", w: 34, h: 28, wNho: 34, ax: 0.09, ay: 0, bx: 0.5, by: 0.8, svg: function () { return L.mu("noel"); } });
   return dip;
