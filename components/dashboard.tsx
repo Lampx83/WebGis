@@ -314,6 +314,8 @@ export function Dashboard() {
               </p>
             </div>
           </div>
+          {/* Khoảng trống cho hình trang trí ngày lễ (public/le-hoi-rieng.js); không có lễ thì rỗng. */}
+          <div data-le-hoi="cho-trong" aria-hidden="true" className="min-w-0 flex-1 self-stretch max-w-44" />
           <div className="flex items-center gap-2 md:gap-6">
             {selectedModule !== "overview" && (
               <button
