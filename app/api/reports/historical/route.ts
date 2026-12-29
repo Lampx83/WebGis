@@ -1,3 +1,4 @@
+import { parseId } from "@/lib/params"
 import { getDb, isDbAvailable } from "@/lib/db"
 import { hourlyRows, parseRange, seriesSource } from "@/lib/series"
 
@@ -8,7 +9,8 @@ const MAX_ROWS = 10000 // a year of hourly values is 8784
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url)
-    const deviceId = Number.parseInt(searchParams.get("deviceId") || "1") || 0
+    const deviceId = parseId(searchParams.get("deviceId") || "1")
+    if (deviceId === null) return Response.json({ error: "Invalid device id", data: [] }, { status: 400 })
     const moduleType = searchParams.get("moduleType") // 'environmental', 'water_level', 'camera'
     const readingType = searchParams.get("readingType")
     const aggregation = searchParams.get("aggregation") || "hourly" // hourly, daily

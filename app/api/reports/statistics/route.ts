@@ -1,10 +1,12 @@
+import { parseId } from "@/lib/params"
 import { getDb, isDbAvailable } from "@/lib/db"
 import { hourlyRows, parseRange, seriesSource } from "@/lib/series"
 
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url)
-    const deviceId = Number.parseInt(searchParams.get("deviceId") || "1") || 0
+    const deviceId = parseId(searchParams.get("deviceId") || "1")
+    if (deviceId === null) return Response.json({ error: "Invalid device id", stats: {} }, { status: 400 })
     const moduleType = searchParams.get("moduleType")
     const readingType = searchParams.get("readingType")
 
