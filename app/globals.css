@@ -130,3 +130,66 @@
     --lh-treo: none;
   }
 }
+
+/* Áo đỏ Noel (dấu data-mua do lib/season.ts gắn trước lần vẽ đầu). Chỉ đổi khung giao diện,
+   không đụng màu bản đồ, biểu đồ, mức cảnh báo; ô đang chọn dùng xanh thông để không đọc nhầm thành báo động. */
+@media screen {
+  html[data-mua="noel"] [data-le-hoi=dau] {
+    --card:#9b2d20;
+    --card-foreground:#fff;
+    --background:#86261b;
+    --foreground:#fff;
+    --muted:#86261b;
+    --muted-foreground:#fce4dd;
+    --accent:#7a2117;
+    --accent-foreground:#fff;
+    --border:#b9594b;
+    --input:#b9594b;
+    background-color:#9b2d20!important;
+    border-color:#7f2318!important;
+    color:#fff;
+  }
+  html[data-mua="noel"] [data-le-hoi=dau].mb-8 {
+    padding:12px 16px;
+    margin:-12px -16px 20px;
+    border-radius:12px;
+  }
+  html[data-mua="noel"] [data-le-hoi=hieu] {
+    background-color:#7f2318!important;
+  }
+  html[data-mua="noel"] [data-le-hoi=hieu] h1,
+  html[data-mua="noel"] [data-le-hoi=hieu] button {
+    color:#ffd977!important;
+  }
+  html[data-mua="noel"] button.bg-primary,
+  html[data-mua="noel"] a.bg-primary {
+    background-color:#a5321f!important;
+    border-color:#a5321f!important;
+    color:#fff!important;
+  }
+  html[data-mua="noel"] button.bg-primary.rounded-lg.transition-colors:not(.w-full) {
+    background-color:#1f5c45!important;
+    border-color:#1f5c45!important;
+  }
+  html[data-mua="noel"] [data-le-hoi=dau] button.bg-primary {
+    background-color:#fdf3e7!important;
+    border-color:#fdf3e7!important;
+    color:#7f2318!important;
+  }
+  html[data-mua="noel"] button.border-primary.text-primary {
+    color:#a5321f!important;
+    border-color:#a5321f!important;
+  }
+  html[data-mua="noel"] [data-le-hoi=logo].bg-blue-600 {
+    background-color:#a5321f!important;
+  }
+  html[data-mua="noel"] .min-h-screen.bg-slate-100 {
+    background-color:#f9eeec!important;
+  }
+  html[data-mua="noel"] form p.text-red-600 {
+    color:#8a4300!important;
+    background:#fff0df;
+    border-radius:6px;
+    padding:6px 10px;
+  }
+}
