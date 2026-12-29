@@ -62,18 +62,6 @@ window.LE_HOI_RIENG = function (L) {
     ".dm-ghim{animation:dm-roi .95s cubic-bezier(.45,0,.7,1) both}@keyframes dm-roi{0%{opacity:0;transform:translateY(-90px)}12%{opacity:1}62%{transform:translateY(0)}76%{transform:translateY(-9px)}88%,100%{transform:translateY(0)}}" +
     ".dm-vong{animation:dm-vong .9s ease-out both}@keyframes dm-vong{0%{opacity:0}20%{opacity:1}100%{opacity:.55}}";
 
-  /* ---------- Áo đỏ Noel: chỉ đổi khung giao diện, không đụng màu bản đồ, biểu đồ và mức cảnh báo ---------- */
-  // Ô đang chọn thiết bị, bộ lọc số liệu dùng xanh thông để không bị đọc nhầm thành báo động.
-  var AO_DO = "[data-le-hoi=dau]{--card:#9b2d20;--card-foreground:#fff;--background:#86261b;--foreground:#fff;--muted:#86261b;--muted-foreground:#fce4dd;--accent:#7a2117;--accent-foreground:#fff;--border:#b9594b;--input:#b9594b;background-color:#9b2d20!important;border-color:#7f2318!important;color:#fff}" +
-    "[data-le-hoi=dau].mb-8{padding:12px 16px;margin:-12px -16px 20px;border-radius:12px}" +
-    "[data-le-hoi=hieu]{background-color:#7f2318!important}[data-le-hoi=hieu] h1,[data-le-hoi=hieu] button{color:#ffd977!important}" +
-    "button.bg-primary,a.bg-primary{background-color:#a5321f!important;border-color:#a5321f!important;color:#fff!important}" +
-    "button.bg-primary.rounded-lg.transition-colors:not(.w-full){background-color:#1f5c45!important;border-color:#1f5c45!important}" +
-    "[data-le-hoi=dau] button.bg-primary{background-color:#fdf3e7!important;border-color:#fdf3e7!important;color:#7f2318!important}" +
-    "button.border-primary.text-primary{color:#a5321f!important;border-color:#a5321f!important}" +
-    "[data-le-hoi=logo].bg-blue-600{background-color:#a5321f!important}" +
-    ".min-h-screen.bg-slate-100{background-color:#f9eeec!important}" +
-    "form p.text-red-600{color:#8a4300!important;background:#fff0df;border-radius:6px;padding:6px 10px}";
   // Trên nền đỏ, đường đồng mức chuyển sang màu kem và ghim viền trắng dày hơn cho rõ.
   var TREN_DO = ".o-dau .dm{fill:#fff;stroke:#ffe3d6;stroke-opacity:.75}.o-dau .dm-vong{stroke:#fff}.o-dau .dm-ghim>path:first-child{stroke-width:2.6}";
 
@@ -229,7 +217,6 @@ window.LE_HOI_RIENG = function (L) {
       vi: { h: "Tri ân thầy cô", p: "Cảm ơn những ngọn hải đăng đã dẫn lối cho bao chuyến đi." }, en: { h: "Thank you, teachers", p: "Like a lighthouse, you have guided so many journeys." } }
   };
   // Noel: áo đỏ, mũ trên tên hệ thống và biểu tượng đăng nhập, tuyết đọng ở mép dưới thanh đầu trang.
-  dip.noel.trang = AO_DO;
   dip.noel.logo = "[data-le-hoi=logo]";
   dip.noel.tuyet = { o: "dau", vao: "[data-le-hoi=dau]", hat: 17, h: 8, hNho: 7 };
   // Trang bản đồ toàn màn hình trên điện thoại không còn chỗ cho vật treo mà không đè bản đồ (biến đặt ở app/globals.css).
