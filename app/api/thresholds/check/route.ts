@@ -1,12 +1,18 @@
+import { parseId } from "@/lib/params"
 import { getDb, isDbAvailable } from "@/lib/db"
 import { evaluateThreshold } from "@/lib/thresholds"
 
 export async function POST(request: Request) {
   try {
-    const { device_id, parameter_type, current_value } = await request.json()
+    const body = await request.json().catch(() => null)
+    const { device_id, parameter_type, current_value } = body ?? {}
 
     if (!device_id || !parameter_type || current_value === undefined) {
       return Response.json({ error: "Missing required fields" }, { status: 400 })
+    }
+
+    if (parseId(device_id) === null || !Number.isFinite(Number(current_value))) {
+      return Response.json({ error: "device_id and current_value must be numbers" }, { status: 400 })
     }
 
     if (!isDbAvailable()) {

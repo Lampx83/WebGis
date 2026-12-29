@@ -1,3 +1,4 @@
+import { parseId } from "@/lib/params"
 import type postgres from "postgres"
 import { authorize } from "@/lib/authz"
 import { getDb, isDbAvailable } from "@/lib/db"
@@ -7,8 +8,8 @@ const SEVERITIES = ["low", "medium", "high"]
 // Camera events (motion / alarm / connection_loss) for the CCTV module.
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const id = Number.parseInt((await params).id)
-    if (Number.isNaN(id)) return Response.json({ error: "Invalid device id" }, { status: 400 })
+    const id = parseId((await params).id)
+    if (id === null) return Response.json({ error: "Invalid device id" }, { status: 400 })
 
     if (!isDbAvailable()) return Response.json([])
 

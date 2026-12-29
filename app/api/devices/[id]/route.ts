@@ -1,3 +1,4 @@
+import { parseId } from "@/lib/params"
 import type postgres from "postgres"
 import { getDb, isDbAvailable } from "@/lib/db"
 import { authorize } from "@/lib/authz"
@@ -7,7 +8,8 @@ import { DEVICE_FIELDS, diffRecords, recordAudit, summarize } from "@/lib/audit"
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { id } = await params
+    const id = parseId((await params).id)
+    if (id === null) return Response.json({ error: "Invalid device id" }, { status: 400 })
 
     if (!isDbAvailable()) {
       return Response.json({ error: "Database not configured" }, { status: 503 })

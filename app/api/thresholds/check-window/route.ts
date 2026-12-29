@@ -1,3 +1,4 @@
+import { parseId } from "@/lib/params"
 import { getDb, isDbAvailable } from "@/lib/db"
 
 interface AnomalyResult {
@@ -15,13 +16,16 @@ interface AnomalyResult {
 
 export async function POST(request: Request) {
   try {
-    const { device_id, parameter_type } = await request.json()
+    const body = await request.json().catch(() => null)
+    const { device_id, parameter_type } = body ?? {}
 
     if (!device_id || !parameter_type) {
       return Response.json({ error: "Missing required fields" }, { status: 400 })
     }
 
     // Generate mock data if database is unavailable
+    if (parseId(device_id) === null) return Response.json({ error: "Invalid device id" }, { status: 400 })
+
     if (!isDbAvailable()) {
       const mockAnomalies: AnomalyResult[] = [
         {
